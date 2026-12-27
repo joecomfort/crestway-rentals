@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0B5D45">
+<meta name="robots" content="noindex">
+<meta name="description" content="Cars with a driver in Lagos. See which cars are free, get the full price and hold your car.">
+<title>Cars with a driver</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%230B5D45'/><path d='M38 88 46 14h8l8 74z' fill='%23fff'/><path d='M48 26h4v14h-4zM47 50h6v18h-6z' fill='%230B5D45'/></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--sign:#0B5D45;--deep:#1F3D36;--lamp:#F6C836;--ink:#16302A;--soft:#50655E;--line:#C3CFCA;--pale:#EBF1EE;--good:#145C3A;--warn:#7A4700;--bad:#A3212B}
+*,::before,::after{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#fff;color:var(--ink);font:400 17px/1.5 Overpass,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1,h2,h3{font-weight:800;line-height:1.12;margin:0;letter-spacing:-.012em;text-wrap:balance}
+h1{font-size:clamp(31px,8vw,44px)}
+h2{font-size:24px}
+h1:focus{outline:none}
+p,ul,dl,dd,fieldset{margin:0;padding:0;border:0;min-width:0}
+a{color:var(--ink)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 16px}
+.page{padding-top:24px;padding-bottom:56px}
+.narrow{max-width:580px}
+.small{font-size:15px;color:var(--soft)}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;min-height:60px;gap:6px}
+.top a{display:inline-block;text-decoration:none;padding:12px 8px;white-space:nowrap}
+.top .name{font-weight:800;font-size:clamp(17px,4.8vw,21px);margin-right:auto;padding-left:0}
+.top nav{white-space:nowrap;margin-left:-8px}
+.top nav a:last-child{padding-right:0}
+.top nav a[aria-current=page]{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:6px}
+
+/* the road sign: the one loud thing on the page */
+.sign{background:var(--sign);color:#fff;border-radius:18px;padding:7px}
+.sign>div{border:3px solid #fff;border-radius:12px;padding:20px 16px 18px}
+.sign :focus-visible,.sign input:focus-visible+span{outline:3px solid var(--lamp);outline-offset:2px}
+.kinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:18px}
+.pick{position:relative;display:block}
+.pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+.pick span{display:flex;align-items:center;height:100%;min-height:48px;padding:8px 12px 5px;border:2px solid #7FB3A1;border-radius:8px;font-weight:600;line-height:1.2}
+.pick input:checked+span{background:var(--lamp);border-color:var(--lamp);color:#1B1600}
+.places{margin-top:18px}
+.sign legend,.sign .f{font-weight:600;padding:0}
+.places ul{list-style:none;margin-top:6px}
+.places li{border-top:2px solid #3E8570}
+.places .pick span{border:0;justify-content:space-between;gap:14px;font-weight:800;font-size:21px;padding:9px 10px 6px;border-radius:0}
+.places .pick small{font-weight:600;font-size:17px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.asks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px;margin-top:18px}
+.f{display:block}
+.f.wide{grid-column:1/-1}
+.box{display:block;width:100%;min-width:0;min-height:50px;margin-top:4px;padding:11px 12px 8px;border:1.5px solid #6F857D;border-radius:8px;background:#fff;color:var(--ink);font-size:17px;font-weight:400}
+.sign .box{border-color:#fff}
+
+/* cars, parked along the road */
+.home{display:grid;grid-template-columns:minmax(0,1fr);gap:30px}
+.tell{min-height:26px}
+.cars{list-style:none;margin-top:6px}
+.cars a{display:grid;grid-template-columns:132px 1fr;gap:0 16px;align-items:end;text-decoration:none;padding-top:20px}
+.cars .words{padding-bottom:12px;min-width:0}
+.cars h3{font-size:20px}
+.cars .cost{font-weight:800;font-size:20px;margin-top:4px;font-variant-numeric:tabular-nums}
+.cars .cost small{font-weight:400;font-size:15px}
+.cars li{border-bottom:7px solid #55605C}
+.cars svg{display:block;width:132px;height:auto;margin-bottom:-1px}
+.cars .no svg{opacity:.38}
+.cars .no .why{color:var(--bad);font-weight:600;margin-top:4px}
+.cars a:hover h3{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}
+
+.view{background:var(--pale);border-bottom:9px solid #55605C;border-radius:10px 10px 0 0;padding:28px 8% 0}
+.view svg{display:block;width:100%;max-height:230px}
+.strip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory}
+.strip img{flex:0 0 100%;width:100%;aspect-ratio:3/2;object-fit:cover;scroll-snap-align:start;border-radius:10px;background:var(--pale)}
+.two{display:grid;gap:30px;margin-top:18px}
+.two>*{min-width:0}
+.about{margin-top:14px;max-width:62ch}
+.days{display:flex;gap:6px;overflow-x:auto;margin:8px -16px 0;padding:4px 16px 10px}
+.days button{flex:0 0 74px;min-height:74px;border:2px solid var(--line);border-radius:8px;background:#fff;padding:6px 2px;line-height:1.2;font-size:15px}
+.days b{display:block;font-size:21px;font-weight:800}
+.days .off{background:var(--pale);color:var(--soft);border-color:var(--pale)}
+.days [aria-pressed=true]{border-color:var(--sign);background:var(--sign);color:#fff}
+.sum{border-top:3px solid var(--ink);margin-top:20px;padding-top:10px}
+.sum div{display:flex;justify-content:space-between;gap:16px;padding:4px 0}
+.sum dd{font-variant-numeric:tabular-nums;text-align:right}
+.sum .all{font-weight:800;font-size:22px;border-top:1px solid var(--line);margin-top:6px;padding-top:11px}
+form .f{font-weight:600;margin-top:14px}
+.sign .asks .f{margin-top:0}
+.tick{display:flex;gap:10px;align-items:flex-start;margin-top:16px}
+.tick input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--sign)}
+.err{color:var(--bad);font-weight:600;margin-top:12px}
+.err:empty{display:none}
+.main,.other{display:flex;justify-content:center;align-items:center;width:100%;min-height:54px;margin-top:14px;padding:13px 20px 10px;border-radius:8px;font-weight:800;text-align:center;text-decoration:none;border:2px solid var(--sign)}
+.main{background:var(--sign);color:#fff}
+.other{background:#fff;color:var(--ink);position:relative}
+.main:disabled{opacity:.6}
+.other input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer;font-size:0}
+.other:focus-within{outline:3px solid var(--ink);outline-offset:2px}
+.state{border-radius:8px;padding:14px 16px 11px;margin-top:16px;font-weight:600;background:var(--pale)}
+.state.good{background:#DDF1E5;color:var(--good)}
+.state.warn{background:#FFF1C9;color:var(--warn)}
+.state.bad{background:#FBE3E3;color:var(--bad)}
+.bank{margin-top:24px}
+.no-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:800;font-size:31px;line-height:1.3;font-variant-numeric:tabular-nums}
+.no-row button{min-height:46px;padding:8px 16px 5px;border-radius:8px;border:2px solid var(--ink);background:#fff;font-size:16px;font-weight:600}
+.ride{margin-top:18px}
+.ride h2{font-size:28px}
+.ride .plate{display:inline-block;margin-top:14px;background:#fff;color:var(--deep);border-radius:6px;padding:7px 14px 3px;font-weight:800;font-size:24px;letter-spacing:.04em}
+.ride a{color:#fff;font-weight:600}
+details{border-top:1px solid var(--line)}
+details:last-of-type{border-bottom:1px solid var(--line)}
+summary{padding:15px 0;font-weight:600;cursor:pointer}
+details p{padding-bottom:16px;max-width:65ch}
+footer{background:var(--pale);padding:22px 0 84px}
+#note{position:fixed;left:16px;right:16px;bottom:16px;max-width:460px;margin:auto;background:var(--ink);color:#fff;border-radius:8px;padding:14px 18px;z-index:9}
+@media (max-width:350px){.asks{grid-template-columns:minmax(0,1fr)}.cars a{grid-template-columns:104px 1fr}.cars svg{width:104px}}
+@media (min-width:600px){.kinds.four{grid-template-columns:repeat(4,1fr)}.cars a{grid-template-columns:190px 1fr;gap:0 28px}.cars svg{width:190px}.sign>div{padding:26px 24px 24px}}
+@media (min-width:940px){.home{grid-template-columns:minmax(0,470px) minmax(0,1fr);gap:48px;align-items:start}.kinds.four{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr 1fr;gap:48px;align-items:start}.days{margin-left:0;margin-right:0;padding-left:4px}}
+@media (prefers-reduced-motion:no-preference){.cars li.back svg{animation:arrive .5s ease-out}}
+@keyframes arrive{from{transform:translateX(-46px)}to{transform:none}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="name" href="#/" id="name">Car hire</a>
+  <nav aria-label="Main"><a href="#/questions">Questions</a><a href="#/find">My booking</a></nav>
+</div></header>
+<main id="view"><div class="wrap page"><p role="status">Checking which cars are free…</p></div></main>
+<footer><div class="wrap small" id="foot"></div></footer>
+<div id="note" role="status" hidden></div>
+
+<script>
+// The web app address of the Apps Script behind this website. It must end in /exec.
+const API_URL = location.hostname === 'localhost' ? '/api' : 'https://script.google.com/macros/s/AKfycbwZQ91fqFOiqJd176Q8GUESiHOhSLfCdKRajoITjTTSiIK4cphsIqaxDXdGAtzYvMvl/exec';
+
+// QUOTE START (the script has the same lines: change both together)
+/** Times are whole minutes on a Lagos clock counted from 1 January 1970, so there are no time zone surprises. */
+function quote(car, rules, places, t) {
+  const place = places.filter(p => p.type === t.type && p.name === t.place)[0], perPlace = t.type === 'Airport' || t.type === 'Interstate';
+  const placePrice = place ? place.prices[car.cls] || 0 : 0, today = Math.floor(t.start / 1440);
+  let hire = 0;
+  for (let i = 0; i < t.days; i++) {
+    const base = i > 0 ? car.daily : perPlace ? placePrice : t.type === 'Event' ? car.event : car.daily;
+    const change = t.type === 'Airport' ? 0 : rules.seasons.reduce((sum, s) => sum + (s.from <= today + i && today + i <= s.to ? s.change : 0), 0);
+    hire += Math.round(Number((base * (1 + change)).toFixed(4)));
+  }
+  const discount = Math.round(hire * (t.days >= 28 ? rules.month : t.days >= 7 ? rules.long : 0));
+  const km = t.type === 'Interstate' ? (place ? place.km : 0) + (t.days - 1) * rules.cityKm : t.days * rules.cityKm;
+  const fuel = t.fuel && t.type !== 'Airport' ? Math.ceil(Number((km / car.kmpl * (car.diesel ? rules.diesel : rules.petrol)).toFixed(2)) / 1000) * 1000 : 0;
+  const nights = t.type === 'Interstate' ? (t.days - 1) * rules.night : 0;
+  return { priced: (perPlace ? placePrice : t.type === 'Event' ? car.event : car.daily) > 0, hire: hire, discount: discount, fuel: fuel, nights: nights, total: hire - discount + fuel + nights, end: t.start + (t.days - 1) * 1440 + Math.round(rules.hours[t.type] * 60) };
+}
+// QUOTE END
+
+const $ = id => document.getElementById(id);
+const naira = n => '₦' + Number(n || 0).toLocaleString('en-NG');
+const el = (tag, props = {}, ...kids) => {
+  const { attrs, ...rest } = props, e = Object.assign(document.createElement(tag), rest);
+  for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+  e.append(...kids.flat(2).filter(k => k !== null && k !== undefined && k !== '' && k !== false));
+  return e;
+};
+const store = {
+  get(k, or) { try { return JSON.parse(localStorage.getItem('crestway_' + k)) ?? or; } catch (e) { return or; } },
+  set(k, v) { try { localStorage.setItem('crestway_' + k, JSON.stringify(v)); } catch (e) { /* private browsing: works without saving */ } },
+};
+const KINDS = { City: 'Around Lagos', Airport: 'Airport', Interstate: 'Another city', Event: 'Wedding or event' };
+const nowMinute = () => Math.floor(Date.now() / 60000) + 60; // Minutes on a Lagos clock, counted from 1970
+const dayOf = m => Math.floor(m / 1440), today = () => dayOf(nowMinute());
+const say = (day, options) => new Date(day * 864e5).toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
+const short = day => say(day, { weekday: 'short', day: 'numeric', month: 'short' });
+const clock = m => { const h = Math.floor(m % 1440 / 60); return (h % 12 || 12) + ':' + String(m % 60).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
+const when = m => short(dayOf(m)) + ', ' + clock(m);
+const iso = day => new Date(day * 864e5).toISOString().slice(0, 10);
+const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+
+let site = null, me = store.get('me', {}), mine = store.get('bookings', []);
+let trip = { type: 'City', place: '', direction: 'from', day: 0, time: 540, days: 1, people: 1, fuel: true };
+let form = { address: '', flight: '', offers: false }, sending = { body: '', key: '' }, noteTimer, ticker, shown = {};
+
+async function api(action, ...args) {
+  let res;
+  try {
+    // Plain text avoids a browser check that Apps Script cannot answer
+    res = await fetch(API_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, args }) });
+    res = await res.json();
+  } catch (e) { throw new Error('The website did not get an answer. Check your network and try again.'); }
+  if (!res.ok) throw Object.assign(new Error(res.error), { refresh: res.refresh });
+  return res.result;
+}
+async function loadSite() {
+  site = await api('site');
+  $('name').textContent = site.name;
+  $('foot').textContent = site.name + '. We use your name and number only for your booking. Always pay to the account shown on your booking page.';
+}
+function note(text) { clearTimeout(noteTimer); $('note').textContent = text; $('note').hidden = false; noteTimer = setTimeout(() => { $('note').hidden = true; }, 5000); }
+const waLink = (label, text) => site.whatsapp ? el('a', { className: 'other', href: 'https://wa.me/' + site.whatsapp + '?text=' + encodeURIComponent(text), target: '_blank', rel: 'noopener', textContent: label }) : null;
+const kind = c => c.cls === 'Van or Bus' ? (c.seats > 8 ? 'Bus' : 'Van') : c.cls;
+const find = id => site.cars.find(c => c.id === id);
+
+// ---------- the trip ----------
+const perPlace = () => trip.type === 'Airport' || trip.type === 'Interstate';
+const manyDays = () => trip.type === 'City' || trip.type === 'Interstate';
+const placesFor = type => site.places.filter(p => p.type === type);
+const asked = start => ({ type: trip.type, place: perPlace() ? trip.place : '', start: start === undefined ? trip.day * 1440 + trip.time : start, days: manyDays() ? trip.days : 1, fuel: trip.type === 'Airport' || trip.fuel });
+const quoteFor = (c, start) => quote(c, site.rules, site.places, asked(start));
+/** What is still missing before a price can be given, or nothing. */
+function missing() {
+  if (perPlace() && !trip.place) return trip.type === 'Airport' ? 'Choose your area to see prices.' : 'Choose a city to see prices.';
+  if (!trip.day) return 'Choose a pick-up date to see which cars are free.';
+  if (trip.day * 1440 + trip.time < nowMinute() + site.notice) return 'We need at least ' + plural(Math.round(site.notice / 60), 'hour') + ' of notice. Choose a later time.';
+  return '';
+}
+function taken(c, start, end) {
+  if (c.taken.some(t => t[0] < end && t[1] > start)) return 'Booked at that time';
+  return site.driving.filter(t => t[0] < end && t[1] > start).length >= site.drivers ? 'No driver free at that time' : '';
+}
+/** Why this car cannot do the chosen trip, or nothing. */
+function problem(c) {
+  if (trip.people > c.seats) return 'Has ' + c.seats + ' passenger seats';
+  if (perPlace() && !trip.place) return '';
+  const q = quoteFor(c, trip.day ? undefined : (today() + 1) * 1440);
+  if (!q.priced) return 'Does not do this trip';
+  return missing() ? '' : taken(c, asked().start, q.end);
+}
+/** Another time this car can do the same trip: later that day, or the same time on a later day. */
+function nextFree(c) {
+  const { start } = asked(), ok = s => dayOf(s) <= today() + site.maxAhead && !taken(c, s, quoteFor(c, s).end) && s;
+  for (let s = start + 30; dayOf(s) === dayOf(start) && s % 1440 <= 1260; s += 30) if (ok(s)) return s;
+  for (let d = 1; d <= 60; d++) if (ok(start + d * 1440)) return start + d * 1440;
+  return 0;
+}
+
+function choices(name, title, options, value, onpick, className) {
+  return el('fieldset', { attrs: { 'aria-label': title } }, el('div', { className: className || 'kinds' }, options.map(([v, text]) => el('label', { className: 'pick' }, el('input', { type: 'radio', name, value: v, checked: v === value, onchange: () => onpick(v) }), el('span', { textContent: text })))));
+}
+function select(value, options, onpick) {
+  const s = el('select', { className: 'box', onchange() { onpick(this.value); } }, options.map(([v, text]) => el('option', { value: v, textContent: text })));
+  s.value = String(value); return s;
+}
+/** The road sign with every question about the trip. redraw runs after each answer. */
+function sign(title, seats, redraw) {
+  const inside = el('div');
+  const draw = focus => {
+    const T = today(), list = perPlace() ? placesFor(trip.type) : [];
+    const set = (k, number) => v => { trip[k] = number ? Number(v) : v; redraw(); };
+    const date = el('input', { className: 'box', type: 'date', min: iso(T), max: iso(T + site.maxAhead), value: trip.day ? iso(trip.day) : '', onchange() { const d = this.value ? Date.parse(this.value) / 864e5 : 0; trip.day = d >= T && d <= T + site.maxAhead ? d : 0; if (!trip.day) this.value = ''; redraw(); } });
+    const ask = (label, box, wide) => el('label', { className: 'f' + (wide ? ' wide' : '') }, label, box);
+    inside.replaceChildren(...[title,
+      choices('kind', 'Kind of trip', Object.entries(KINDS), trip.type, v => { trip.type = v; trip.place = ''; if (!manyDays()) trip.days = 1; draw(v); redraw(); }, 'kinds four'),
+      trip.type === 'Airport' ? choices('direction', 'Which way', [['from', 'From the airport'], ['to', 'To the airport']], trip.direction, v => { trip.direction = v; redraw(); }) : null,
+      list.length ? el('fieldset', { className: 'places' }, el('legend', { textContent: trip.type === 'Interstate' ? 'Which city?' : 'Your area' }),
+        el('ul', {}, list.map(p => el('li', {}, el('label', { className: 'pick' }, el('input', { type: 'radio', name: 'place', value: p.name, checked: p.name === trip.place, onchange: () => { trip.place = p.name; redraw(); } }), el('span', {}, p.name, el('small', { textContent: Math.round(p.km / 2) + ' km' }))))))) : null,
+      el('div', { className: 'asks' }, ask('Pick-up date', date), ask('Pick-up time', select(trip.time, Array.from({ length: 48 }, (_, i) => [i * 30, clock(i * 30)]), set('time', true))),
+        manyDays() ? ask('How long', select(trip.days, Array.from({ length: site.maxDays }, (_, i) => [i + 1, plural(i + 1, 'day')]), set('days', true))) : null,
+        ask('Passengers', select(trip.people, Array.from({ length: seats }, (_, i) => [i + 1, String(i + 1)]), set('people', true)), !manyDays()),
+        trip.type === 'Airport' ? null : ask('Fuel', select(trip.fuel, [['true', 'Add fuel to the price'], ['false', 'I will buy the fuel']], v => { trip.fuel = v === 'true'; redraw(); }), true))].filter(Boolean));
+    if (focus) inside.querySelector('input[value="' + focus + '"]')?.focus();
+  };
+  if (trip.people > seats) trip.people = seats;
+  draw();
+  return Object.assign(el('section', { className: 'sign', attrs: { 'aria-label': 'Your trip' } }, inside), { draw });
+}
+
+/** Side-on drawings, used until real photos are added. */
+function drawing(c) {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+  const add = (tag, at) => { const e = document.createElementNS(ns, tag); for (const k in at) e.setAttribute(k, at[k]); svg.append(e); };
+  const van = /van|bus/i.test(c.cls), suv = /suv/i.test(c.cls), lux = /luxury/i.test(c.cls);
+  svg.setAttribute('viewBox', '0 0 240 96'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Drawing of ' + (van ? 'a bus' : suv ? 'an SUV' : 'a saloon car'));
+  add('path', { fill: '#1F3D36', d: van ? 'M8 80V20q0-10 10-10h150q10 0 17 9l24 29 17 6q7 3 7 11v15z' : suv ? 'M10 80V46q0-6 5-10l12-20q3-5 10-5h' + (lux ? 108 : 98) + 'q7 0 12 5l' + (lux ? 24 : 28) + ' 25 38 7q12 3 12 13v19z' : 'M8 80V58q0-9 10-11l24-4 26-19q6-4 13-4h46q8 0 15 5l30 20 43 7q15 3 15 14v14z' });
+  const glass = van ? ['M20 21h34v24H20z', 'M61 21h34v24H61z', 'M102 21h34v24h-34z', 'M143 21h25q4 0 7 4l16 20h-48z'] : suv ? ['M28 38l10-17h22v17z', 'M67 21h36v17H67z', lux ? 'M110 21h34q4 0 7 3l15 14h-56z' : 'M110 21h23q5 0 8 3l16 14h-47z'] : ['M58 43l16-12q3-2 8-2h14v14z', 'M103 29h22q6 0 10 3l18 11h-50z'];
+  glass.forEach(d => add('path', { d, fill: '#CFE3DB' }));
+  add('rect', { x: van ? 224 : suv ? 218 : 222, y: suv ? 56 : 60, width: 9, height: 7, rx: 2, fill: '#F6C836' });
+  (van ? [50, 188] : suv ? [54, 184] : [54, 186]).forEach(x => { add('circle', { cx: x, cy: 78, r: 18, fill: '#111E1B' }); add('circle', { cx: x, cy: 78, r: 8, fill: '#C3CFCA' }); });
+  return svg;
+}
+
+// ---------- home ----------
+function home() {
+  const tell = el('p', { className: 'tell', attrs: { role: 'status' } }), list = el('ul', { className: 'cars' });
+  const seats = Math.max(1, ...site.cars.map(c => c.seats));
+  function draw() {
+    const wait = missing(), free = site.cars.filter(c => !problem(c)), priced = !wait || (trip.day === 0 && (!perPlace() || trip.place));
+    tell.textContent = wait || (free.length ? plural(free.length, 'car') + ' free. Every price includes the driver' + (asked().fuel ? ' and fuel.' : '. You buy the fuel.') : 'No car is free for this trip. Try another time or day.');
+    const start = trip.day ? undefined : (today() + 1) * 1440;
+    list.replaceChildren(...site.cars.map((c, i) => [c, problem(c), i]).sort((a, b) => !!a[1] - !!b[1] || a[2] - b[2]).map(([c, why]) => {
+      const back = !why && shown[c.id] === false; shown[c.id] = !why;
+      const cost = why ? el('p', { className: 'why', textContent: why }) : priced && !wait ? el('p', { className: 'cost', textContent: naira(quoteFor(c, start).total) }) : el('p', { className: 'cost' }, el('small', { textContent: 'From ' }), naira(c.daily), el('small', { textContent: ' a day, fuel extra' }));
+      return el('li', { className: why ? 'no' : back ? 'back' : '' }, el('a', { href: '#/car/' + c.id }, drawing(c), el('div', { className: 'words' }, el('h3', { textContent: c.name }), el('p', { className: 'small', textContent: kind(c) + ', ' + plural(c.seats, 'passenger') }), cost)));
+    }));
+  }
+  const s = sign(el('h1', { textContent: 'Where are we driving you?' }), seats, draw);
+  draw();
+  $('view').replaceChildren(el('div', { className: 'wrap page home' }, s, el('section', { attrs: { 'aria-label': 'Cars' } }, tell, list)));
+}
+
+// ---------- one car ----------
+function carPage(id) {
+  const c = find(id);
+  if (!c) return lost('That car is not taking bookings right now.');
+  const days = el('div'), sum = el('div', { attrs: { role: 'status' } }), book = el('div');
+  const s = sign(el('h2', { textContent: 'Your trip' }), c.seats, () => draw());
+  function draw() {
+    const wait = missing(), T = today(), scroll = days.querySelector('.days')?.scrollLeft;
+    const ready = !(perPlace() && !trip.place) && quoteFor(c, (T + 1) * 1440).priced;
+    days.replaceChildren();
+    if (ready) {
+      const first = Math.max(T, Math.min(trip.day || T, T + site.maxAhead - 13) - 3);
+      days.append(el('h2', { textContent: 'Other days at ' + clock(trip.time), style: 'margin-top:26px' }), el('div', { className: 'days' }, Array.from({ length: 14 }, (_, i) => {
+        const d = first + i, at = d * 1440 + trip.time, off = at < nowMinute() + site.notice ? 'Too soon' : taken(c, at, quoteFor(c, at).end) ? 'Booked' : '';
+        return el('button', { type: 'button', className: off ? 'off' : '', disabled: !!off && d !== trip.day, onclick() { trip.day = d; s.draw(); draw(); days.querySelector('[aria-pressed=true]')?.focus(); }, attrs: { 'aria-pressed': String(d === trip.day), 'aria-label': say(d, { weekday: 'long', day: 'numeric', month: 'long' }) + ', ' + (off || 'free') } }, say(d, { weekday: 'short' }), el('b', { textContent: say(d, { day: 'numeric' }) }), off || 'Free');
+      })));
+      if (scroll) days.querySelector('.days').scrollLeft = scroll;
+    }
+    const why = problem(c);
+    if (wait && !why) { sum.replaceChildren(el('p', { className: 'state', textContent: wait })); return book.replaceChildren(); }
+    if (why) {
+      const next = !missing() && /time$/.test(why) ? nextFree(c) : 0;
+      sum.replaceChildren(el('p', { className: 'state bad', textContent: why + '.' }), next ? el('button', { type: 'button', className: 'other', textContent: 'Change to ' + when(next), onclick() { trip.day = dayOf(next); trip.time = next % 1440; s.draw(); draw(); } }) : '', el('a', { className: 'other', href: '#/', textContent: 'See cars that can do this trip' }));
+      return book.replaceChildren();
+    }
+    const q = quoteFor(c), a = asked();
+    sum.replaceChildren(lines({ type: a.type, place: a.place, days: a.days, start: a.start, end: q.end, hire: q.hire, discount: q.discount, fuel: q.fuel, nights: q.nights, total: q.total, fuelIncluded: a.fuel }, 'Total to pay'),
+      el('p', { className: 'small', style: 'margin-top:10px', textContent: 'If you keep the car past ' + clock(q.end) + ' by more than ' + plural(site.grace, 'minute') + ', extra time is ' + naira(c.overtime) + ' an hour.' }));
+    details(q);
+  }
+  function details(q) {
+    const error = el('p', { className: 'err', attrs: { role: 'alert' } }), go = el('button', { className: 'main', type: 'submit', textContent: 'Hold this car' });
+    const text = (o, k, props) => el('input', { className: 'box', value: o[k] || '', oninput() { o[k] = this.value; }, ...props });
+    const name = text(me, 'name', { autocomplete: 'name', maxLength: 60, required: true }), phone = text(me, 'phone', { type: 'tel', autocomplete: 'tel', required: true, placeholder: '0803 123 4567' });
+    const air = trip.type === 'Airport', address = text(form, 'address', { maxLength: 160, required: true, autocomplete: 'street-address' }), flight = text(form, 'flight', { maxLength: 60 });
+    const offers = el('input', { type: 'checkbox', checked: form.offers, onchange() { form.offers = this.checked; } });
+    book.replaceChildren(el('form', { onsubmit: send }, el('label', { className: 'f' }, air && trip.direction === 'from' ? 'Address we are taking you to' : 'Pick-up address', address), air ? el('label', { className: 'f' }, 'Flight number, if you have it', flight) : null,
+      el('label', { className: 'f' }, 'Your name', name), el('label', { className: 'f' }, 'WhatsApp number', phone),
+      el('label', { className: 'tick' }, offers, el('span', { textContent: 'Send me offers on WhatsApp sometimes' })),
+      el('p', { className: 'small', style: 'margin-top:14px', textContent: 'We hold the car free for ' + site.holdMinutes + ' minutes while you make the transfer.' }), error, go));
+    async function send(e) {
+      e.preventDefault(); error.textContent = '';
+      const a = asked(), body = { car: c.id, type: a.type, place: a.place, start: a.start, days: a.days, fuel: a.fuel, people: trip.people, direction: trip.direction, address: address.value, flight: air ? flight.value : '', name: name.value, phone: phone.value, offers: offers.checked, total: q.total };
+      if (sending.body !== JSON.stringify(body)) sending = { body: JSON.stringify(body), key: Date.now() + '-' + Math.random().toString(36).slice(2, 14) + 'xxxxxx' }; // The same tap twice makes one booking
+      go.disabled = true; go.textContent = 'Holding your car…';
+      try {
+        const b = await api('placeBooking', { ...body, key: sending.key });
+        me = { name: name.value.trim(), phone: phone.value.trim() }; store.set('me', me); remember(b.id, me.phone);
+        sending = { body: '', key: '' }; trip.day = 0; form.address = form.flight = ''; current = b; loadSite().catch(() => {});
+        location.hash = '#/booking/' + b.id;
+      } catch (x) {
+        go.disabled = false; go.textContent = 'Hold this car';
+        if (x.refresh) { try { await loadSite(); } catch (ignore) { /* keep what we have */ } render(); note(x.message); } else error.textContent = x.message;
+      }
+    }
+  }
+  draw();
+  $('view').replaceChildren(el('div', { className: 'wrap page' }, el('h1', { textContent: c.name, tabIndex: -1 }), el('p', { style: 'margin-top:4px', textContent: kind(c) + ', ' + plural(c.seats, 'passenger') + ', with a driver' }),
+    el('div', { className: 'two' }, el('div', {}, c.photos.length ? el('div', { className: 'strip' }, c.photos.map(src => el('img', { src, alt: c.name, loading: 'lazy', onerror() { this.remove(); } }))) : [el('div', { className: 'view' }, drawing(c)), el('p', { className: 'small', style: 'margin-top:8px', textContent: 'Drawing only. Photos are coming soon.' })],
+      c.about && el('p', { className: 'about', textContent: c.about }), c.video && el('a', { className: 'other', href: c.video, target: '_blank', rel: 'noopener', textContent: 'Watch the video' }), waLink('Ask about this car', 'Hello, I have a question about the ' + c.name + ' (' + c.id + ').')),
+      el('div', {}, s, days, sum, book))));
+}
+/** The price, line by line. Used before and after booking. */
+function lines(b, totalWord, more = []) {
+  const line = (t, v, c) => el('div', { className: c || '' }, el('dt', { textContent: t }), el('dd', { textContent: v }));
+  return el('dl', { className: 'sum' }, line('Pick-up', when(b.start)), line('Return by', when(b.end)),
+    line((b.type === 'City' ? 'Around Lagos' : b.type === 'Event' ? 'Event' : b.type === 'Airport' ? 'Airport trip, ' + b.place : 'Trip to ' + b.place) + (b.days > 1 ? ', ' + plural(b.days, 'day') : ''), naira(b.hire)), b.discount ? line('Long hire discount', '-' + naira(b.discount)) : null,
+    line('Driver', 'Included'), line('Fuel', b.fuel ? naira(b.fuel) : b.fuelIncluded ? 'Included' : 'You buy it'), b.nights ? line('Driver’s nights away', naira(b.nights)) : null, b.extras ? line('Extra charges', naira(b.extras)) : null, line(totalWord, naira(b.total), 'all'), more.map(m => line(...m)));
+}
+
+// ---------- one booking ----------
+let current = null;
+function remember(id, phone) { mine = [{ id, phone }].concat(mine.filter(x => x.id !== id)).slice(0, 10); store.set('bookings', mine); }
+async function booking(id) {
+  const saved = mine.find(x => x.id === id), here = '#/booking/' + id;
+  if (!saved) return findPage(id);
+  if (!current || current.id !== id) {
+    $('view').replaceChildren(el('div', { className: 'wrap page narrow' }, el('p', { textContent: 'Opening your booking…', attrs: { role: 'status' } })));
+    try { const b = await api('getBooking', id, saved.phone); if (location.hash !== here) return; current = b; }
+    catch (e) { if (location.hash === here) findPage(id, e.message); return; }
+  }
+  drawBooking(saved); setTitle();
+  let ticks = 0; clearInterval(ticker);
+  ticker = setInterval(async () => {
+    if (location.hash !== here) return clearInterval(ticker);
+    const left = $('left'); if (left) left.textContent = leftText(current.until);
+    if (++ticks % 30 || document.hidden) return;
+    try { const b = await api('getBooking', id, saved.phone); if (location.hash === here && JSON.stringify(b) !== JSON.stringify(current)) { current = b; drawBooking(saved); setTitle(); } } catch (e) { /* try again next time */ }
+  }, 1000);
+}
+const leftText = until => { const m = Math.ceil((until - Date.now()) / 60000), at = Math.floor(until / 60000) + 60; return m <= 0 ? 'The hold has ended.' : m > 90 ? 'Held until ' + when(at) + '.' : 'Held until ' + clock(at) + ', ' + plural(m, 'minute') + ' left.'; };
+function drawBooking(saved) {
+  const b = current, hold = b.status === 'Hold', owes = b.total - b.paid, going = b.status === 'Confirmed' || b.status === 'On Trip', done = b.status === 'Completed';
+  const error = el('p', { className: 'err', attrs: { role: 'alert' } });
+  const [title, cls, text] = hold ? (b.claimed ? ['We are checking your payment', 'warn', 'Your car stays held while we check our bank. This page updates by itself.'] : ['Your car is on hold', 'warn', '']) :
+    b.status === 'Confirmed' ? ['You are booked', 'good', b.driver ? 'Your payment is confirmed and your driver is ready.' : 'Your payment is confirmed. Your driver’s name and number will show here before pick-up.'] :
+    b.status === 'On Trip' ? ['You are on your trip', 'good', 'Please be back by ' + when(b.end) + '. Extra time is charged by the hour.'] : done ? ['Trip completed', 'good', 'Thank you for riding with us.'] :
+    b.status === 'Cancelled' ? ['This booking was cancelled', 'bad', 'Message us if you did not expect this.'] : ['This hold has ended', 'bad', b.claimed ? 'We could not confirm your payment for this car. If you have paid, send us your receipt on WhatsApp.' : 'The car is open to other customers again. If you have already paid, tell us below.'];
+  async function claim(button, receipt) {
+    const old = button.textContent; error.textContent = ''; if (button.tagName === 'BUTTON') { button.disabled = true; button.textContent = 'Sending…'; } else note('Sending your receipt…');
+    try { current = await api('claimPaid', b.id, saved.phone, ...(receipt ? [receipt] : [])); drawBooking(saved); setTitle(); note(receipt ? 'Receipt sent' : 'Thank you. We are checking our bank.'); }
+    catch (e) { error.textContent = e.message; if (button.tagName === 'BUTTON') { button.disabled = false; button.textContent = old; } }
+  }
+  const file = el('input', { type: 'file', accept: 'image/*', attrs: { 'aria-label': 'Add a picture of your receipt' }, async onchange() {
+    if (!file.files[0]) return;
+    let pic; try { pic = await shrink(file.files[0]); } catch (e) { error.textContent = 'That picture could not be opened. Try a screenshot.'; return; }
+    claim(file.parentNode, pic);
+  } });
+  const pay = hold && !b.claimed ? b.total : (going || done) && owes > 0 ? owes : 0;
+  $('view').replaceChildren(el('div', { className: 'wrap page narrow' }, el('h1', { textContent: title, tabIndex: -1 }),
+    el('p', { className: 'state ' + cls }, hold && !b.claimed ? el('span', { id: 'left', textContent: leftText(b.until) }) : text),
+    going ? el('section', { className: 'sign ride', attrs: { 'aria-label': 'Your car and driver' } }, el('div', {}, el('h2', { textContent: b.carName }), el('p', { textContent: when(b.start) }), b.driver ? [el('p', { style: 'margin-top:14px' }, 'Your driver is ' + b.driver.name + '. ', b.driver.phone ? el('a', { href: 'tel:+' + b.driver.phone, textContent: 'Call +' + b.driver.phone }) : ''), b.driver.plate ? el('p', { className: 'plate', textContent: b.driver.plate, attrs: { 'aria-label': 'Plate number ' + b.driver.plate } }) : null] : null)) : null,
+    pay ? el('section', { className: 'bank' }, el('h2', { textContent: (hold ? 'Transfer ' : 'Left to pay: ') + naira(pay) }),
+      b.bank ? [el('p', { style: 'margin-top:10px', textContent: b.bank.bank }), el('p', { className: 'no-row' }, el('span', { textContent: b.bank.number }), el('button', { type: 'button', textContent: 'Copy', async onclick() { try { await navigator.clipboard.writeText(b.bank.number); note('Account number copied'); } catch (e) { note('Press and hold the number to copy it'); } } })), el('p', { textContent: b.bank.name }), el('p', { className: 'small', style: 'margin-top:8px', textContent: 'Use ' + b.id + ' as the transfer note.' })]
+        : el('p', { style: 'margin-top:10px', textContent: 'We will send you the account details on WhatsApp.' })) : null,
+    error,
+    (hold || b.status === 'Expired') && !b.claimed && (b.bank || !hold) ? el('button', { className: 'main', type: 'button', textContent: 'I have paid', onclick() { claim(this); } }) : null,
+    hold && (b.bank || b.claimed) && !b.receipt ? el('label', { className: 'other' }, el('span', { textContent: b.claimed ? 'Add your receipt' : 'I have paid, add my receipt' }), file) : null,
+    b.receipt && hold ? el('p', { className: 'small', style: 'margin-top:12px', textContent: 'We have your receipt.' }) : null,
+    el('h2', { textContent: going ? 'Trip details' : b.carName, style: 'margin-top:30px' }),
+    lines({ ...b, days: dayCount(b) }, 'Total', [['Address', b.address], ['Booking number', b.id], ...(going || done ? [['Paid', naira(b.paid)]] : [])]),
+    waLink('Message us about this booking', 'Hello, I am ' + b.name + '. My booking number is ' + b.id + '.'),
+    b.status === 'Expired' ? el('a', { className: 'other', href: '#/car/' + b.car, textContent: 'Choose a time again' }) : null));
+}
+const dayCount = b => b.type === 'City' || b.type === 'Interstate' ? Math.max(1, Math.round((b.end - b.start - site.rules.hours[b.type] * 60) / 1440) + 1) : 1;
+/** Makes a photo small enough to send on a slow network. */
+async function shrink(f) {
+  const url = URL.createObjectURL(f);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const k = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight)), c = el('canvas', { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) }), g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', .8).split(',')[1];
+  } finally { URL.revokeObjectURL(url); }
+}
+
+// ---------- finding a booking, questions ----------
+function findPage(id, problemText) {
+  const error = el('p', { className: 'err', attrs: { role: 'alert' }, textContent: problemText || '' }), go = el('button', { className: 'main', type: 'submit', textContent: 'Open booking' });
+  const no = el('input', { className: 'box', value: id || '', required: true, placeholder: 'CB-261227-123456', autocapitalize: 'characters', autocomplete: 'off' }), phone = el('input', { className: 'box', type: 'tel', value: me.phone || '', required: true, autocomplete: 'tel' });
+  $('view').replaceChildren(el('div', { className: 'wrap page narrow' }, el('h1', { textContent: 'My booking', tabIndex: -1 }),
+    !id && mine.length ? [el('h2', { textContent: 'Booked on this phone', style: 'margin-top:22px' }), mine.map(m => el('a', { className: 'other', href: '#/booking/' + m.id, textContent: m.id }))] : null,
+    el('form', { async onsubmit(e) {
+      e.preventDefault(); error.textContent = ''; go.disabled = true;
+      try { const b = await api('getBooking', no.value, phone.value); current = b; remember(b.id, phone.value.trim()); if (location.hash === '#/booking/' + b.id) render(); else location.hash = '#/booking/' + b.id; }
+      catch (x) { error.textContent = x.message; go.disabled = false; }
+    } }, el('label', { className: 'f' }, 'Booking number', no), el('label', { className: 'f' }, 'Phone number you booked with', phone), error, go)));
+}
+function questions() {
+  $('view').replaceChildren(el('div', { className: 'wrap page narrow' }, el('h1', { textContent: 'Questions', tabIndex: -1 }), el('div', { style: 'margin-top:22px' }, site.questions.map(f => el('details', {}, el('summary', { textContent: f.q }), el('p', { textContent: f.a })))), waLink('Ask something else', 'Hello, I have a question.')));
+}
+function lost(text) { $('view').replaceChildren(el('div', { className: 'wrap page narrow' }, el('h1', { textContent: 'Not here', tabIndex: -1 }), el('p', { textContent: text, style: 'margin-top:12px' }), el('a', { className: 'main', href: '#/', textContent: 'See all cars' }))); }
+
+function render() {
+  clearInterval(ticker);
+  const [, page, id] = decodeURIComponent(location.hash).split('/');
+  document.querySelectorAll('.top nav a').forEach(a => { const on = a.hash === '#/' + page || (page === 'booking' && a.hash === '#/find'); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  if (!page) home(); else if (page === 'car') carPage(id); else if (page === 'booking') booking(id); else if (page === 'find') findPage(); else if (page === 'questions') questions(); else lost('This page does not exist.');
+  setTitle();
+}
+function setTitle() { document.title = ($('view').querySelector('h1')?.textContent || 'Booking') + ' | ' + site.name; }
+addEventListener('hashchange', () => { if (!site) return; render(); scrollTo(0, 0); $('view').querySelector('h1')?.focus({ preventScroll: true }); });
+async function start() {
+  try { await loadSite(); render(); }
+  catch (e) { $('view').replaceChildren(el('div', { className: 'wrap page narrow' }, el('h1', { textContent: 'We could not load the cars' }), el('p', { textContent: e.message, style: 'margin-top:12px' }), el('button', { className: 'main', type: 'button', textContent: 'Try again', onclick: start }))); }
+}
+start();
+</script>
+</body>
+</html>

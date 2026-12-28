@@ -30,7 +30,7 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}
 .top .wrap{display:flex;align-items:center;min-height:56px;gap:6px}
 .top b{font-weight:800;font-size:19px;margin-right:auto;padding-top:3px}
 .top button{border:0;background:none;color:#fff;min-height:44px;padding:3px 4px 0;text-decoration:underline;text-underline-offset:4px}
-#tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;display:grid;grid-template-columns:repeat(5,1fr);background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 #tabs a{display:flex;align-items:center;justify-content:center;min-height:56px;color:var(--soft);font-weight:600;font-size:15px;text-decoration:none;border-top:4px solid transparent}
 #tabs a[aria-current=page]{color:var(--ink);border-top-color:var(--lamp)}
 
@@ -95,7 +95,19 @@ dialog::backdrop{background:rgba(22,48,42,.62)}
 .sum dd{text-align:right;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .sum .all{font-weight:800;font-size:19px}
 #lock{max-width:420px}
+/* money in and money out for one car, on the same scale */
+.flow{display:block;height:9px;margin-top:4px;background:var(--sign);min-width:2px}
+.flow.cost{background:var(--lamp);margin-top:2px}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px}.key span::before{content:"";display:inline-block;width:14px;height:9px;margin-right:6px;background:var(--sign)}.key .cost::before{background:var(--lamp)}
+.amount{flex:none;font-weight:800;font-variant-numeric:tabular-nums}.amount.hot{color:var(--bad)}
+.shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.shots figure{margin:0;min-width:0}.shots figcaption{font-size:14px;color:var(--soft);padding:4px 0}
+.shots .pic{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:4/3;background:var(--pale);border-radius:6px;overflow:hidden;font-size:14px;color:var(--soft);text-align:center;padding:4px}
+.shots img{display:block;width:100%;height:100%;object-fit:contain}
+.shots .pic:has(img){padding:0}
+.take{position:relative}.take input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer;font-size:0}.take:focus-within{outline:3px solid var(--ink);outline-offset:2px}
 #note{position:fixed;left:16px;right:16px;bottom:76px;max-width:460px;margin:auto;background:var(--ink);color:#fff;border-radius:8px;padding:15px 18px 12px;z-index:9}
+@media (max-width:380px){#tabs a{font-size:14px}}
 @media (min-width:700px){.bays{grid-template-columns:repeat(4,1fr)}.bays li{border-right:4px solid #fff}.bays li:nth-child(4n+1){border-left:4px solid #fff}.cal{margin-inline:0}dialog{margin:auto;border-radius:16px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -103,7 +115,7 @@ dialog::backdrop{background:rgba(22,48,42,.62)}
 <body>
 <header class="top"><div class="wrap"><b id="name">Fleet Manager</b><button id="again" type="button" hidden>Refresh</button></div></header>
 <main id="view"></main>
-<nav id="tabs" aria-label="Main" hidden><a href="#/">Today</a><a href="#/calendar">Calendar</a><a href="#/bookings">Bookings</a><a href="#/fleet">Fleet</a></nav>
+<nav id="tabs" aria-label="Main" hidden><a href="#/">Today</a><a href="#/calendar">Calendar</a><a href="#/bookings">Bookings</a><a href="#/money">Money</a><a href="#/fleet">Fleet</a></nav>
 <dialog id="sheet" aria-labelledby="sheetTitle"></dialog>
 <div id="note" role="status" hidden></div>
 
@@ -113,19 +125,19 @@ const API_URL = location.hostname === 'localhost' ? '/api' : 'https://script.goo
 // QUOTE START (the script has the same lines: change both together)
 /** Times are whole minutes on a Lagos clock counted from 1 January 1970, so there are no time zone surprises. */
 function quote(car, rules, places, t) {
-  const place = places.filter(p => p.type === t.type && p.name === t.place)[0], perPlace = t.type === 'Airport' || t.type === 'Interstate';
+  const place = places.filter(p => p.type === t.type && p.name === t.place)[0], perPlace = t.type === 'Airport' || t.type === 'Interstate', alone = t.alone === true;
   const placePrice = place ? place.prices[car.cls] || 0 : 0, today = Math.floor(t.start / 1440);
   let hire = 0;
   for (let i = 0; i < t.days; i++) {
     const base = i > 0 ? car.daily : perPlace ? placePrice : t.type === 'Event' ? car.event : car.daily;
     const change = t.type === 'Airport' ? 0 : rules.seasons.reduce((sum, s) => sum + (s.from <= today + i && today + i <= s.to ? s.change : 0), 0);
-    hire += Math.round(Number((base * (1 + change)).toFixed(4)));
+    hire += Math.round(Number((base * (1 + change) * (alone ? rules.alone : 1)).toFixed(4)));
   }
   const discount = Math.round(hire * (t.days >= 28 ? rules.month : t.days >= 7 ? rules.long : 0));
   const km = t.type === 'Interstate' ? (place ? place.km : 0) + (t.days - 1) * rules.cityKm : t.days * rules.cityKm;
-  const fuel = t.fuel && t.type !== 'Airport' ? Math.ceil(Number((km / car.kmpl * (car.diesel ? rules.diesel : rules.petrol)).toFixed(2)) / 1000) * 1000 : 0;
+  const fuel = t.fuel && !alone && t.type !== 'Airport' ? Math.ceil(Number((km / car.kmpl * (car.diesel ? rules.diesel : rules.petrol)).toFixed(2)) / 1000) * 1000 : 0;
   const nights = t.type === 'Interstate' ? (t.days - 1) * rules.night : 0;
-  return { priced: (perPlace ? placePrice : t.type === 'Event' ? car.event : car.daily) > 0, hire: hire, discount: discount, fuel: fuel, nights: nights, total: hire - discount + fuel + nights, end: t.start + (t.days - 1) * 1440 + Math.round(rules.hours[t.type] * 60) };
+  return { priced: (perPlace ? placePrice : t.type === 'Event' ? car.event : car.daily) > 0, hire: hire, discount: discount, fuel: fuel, nights: nights, total: hire - discount + fuel + nights, end: t.start + (alone ? t.days * 1440 : (t.days - 1) * 1440 + Math.round(rules.hours[t.type] * 60)) };
 }
 // QUOTE END
 
@@ -149,7 +161,7 @@ const lagos = ms => Math.floor(ms / 60000) + 60;
 const stamp = m => new Date(m * 60000).toISOString().slice(0, 16), minuteIn = i => i.value ? Date.parse(i.value + 'Z') / 60000 : 0;
 const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 
-let pin = '', data = null, loaded = 0, noteTimer, busy = false, search = '', filter = 'now';
+let pin = '', data = null, loaded = 0, noteTimer, busy = false, search = '', filter = 'now', money = null, period = '30', people = null, who = '';
 try { pin = localStorage.getItem('crestway_pin') || ''; } catch (e) { /* private browsing */ }
 const keepPin = v => { try { v ? localStorage.setItem('crestway_pin', v) : localStorage.removeItem('crestway_pin'); } catch (e) { /* private browsing */ } };
 
@@ -163,7 +175,7 @@ async function api(action, ...args) {
   return res.result;
 }
 function note(text) { clearTimeout(noteTimer); $('note').textContent = text; $('note').hidden = false; noteTimer = setTimeout(() => { $('note').hidden = true; }, 6000); }
-function take(d) { data = d; loaded = Date.now(); $('name').textContent = d.name; }
+function take(d) { data = d; money = people = null; loaded = Date.now(); $('name').textContent = d.name; }
 async function load() { take(await api('load')); keepPin(pin); $('tabs').hidden = $('again').hidden = false; }
 
 const carOf = id => data.cars.find(c => c.id === id) || { id, name: id, cls: '', seats: 4 };
@@ -228,7 +240,7 @@ async function act(button, error, action, ...args) {
   try {
     const d = await api(action, ...args), done = d.done || {};
     take(d); busy = false; render();
-    if (done.url) openSheet(done.say, el('p', { className: 'small', style: 'margin-top:8px', textContent: 'WhatsApp opens with the message ready. You press send.' }), el('a', { className: 'main', href: done.url, target: '_blank', rel: 'noopener', textContent: done.label }), el('button', { className: 'other', type: 'button', textContent: 'Not now', onclick: closeSheet }));
+    if (done.url) openSheet(done.say, el('p', { className: 'small', style: 'margin-top:8px', textContent: 'WhatsApp opens with the message ready. You press send.' }), el('a', { className: 'main', href: done.url, target: '_blank', rel: 'noopener', textContent: done.label, onclick() { if (done.sent) sentNow(done.sent[0], done.sent[1]); } }), el('button', { className: 'other', type: 'button', textContent: 'Not now', onclick: closeSheet }));
     else { closeSheet(); note(done.say || 'Saved'); }
   } catch (x) {
     busy = false; all.forEach(y => { y.disabled = false; }); button.textContent = old;
@@ -236,6 +248,13 @@ async function act(button, error, action, ...args) {
     if (x.refresh) load().then(render, () => {});
   }
 }
+/** Remembers that a WhatsApp message was opened, so it leaves today's list. */
+function sentNow(id, key) {
+  const b = data.bookings.find(x => x.id === id), m = b && b.send.find(x => x.key === key);
+  if (m) { m.sent = true; m.due = false; }
+  api('markSent', id, key).catch(() => {}); setTimeout(render, 400);
+}
+const waButton = (b, m, cls) => { const a = link(cls === 'do' ? 'Send' : m.label + (m.sent ? ' (sent)' : ''), m.url, cls); a.onclick = () => sentNow(b.id, m.key); return a; };
 const errorLine = () => el('p', { className: 'err', attrs: { role: 'alert' } });
 const button = (text, run, cls = 'main') => el('button', { className: cls, type: 'button', textContent: text, onclick() { run(this); } });
 /** Asks once more before something that is hard to undo. */
@@ -272,20 +291,60 @@ function openBooking(id) {
     b.status === 'Confirmed' && needsDriver && !over ? button('Choose a driver', () => openDrivers(b)) : leave ? button('Send the car out', () => openOut(b)) : null,
     payable ? button('Record payment', () => openPayment(b), mainTaken ? 'other' : 'main') : null,
     b.refund ? button('I have settled the refund', x => act(x, error, 'refunded', b.id)) : null,
-    b.send.map(m => link(m.label, m.url)),
+    b.self && ['Hold', 'Confirmed'].includes(b.status) && !over ? button('Self-drive checks', () => openSelf(b), selfLeft(b).length ? 'main' : 'other') : null,
+    b.self && b.self.received && !b.self.settled && ['Completed', 'Cancelled'].includes(b.status) ? button('Settle the deposit of ' + naira(b.self.deposit), () => openDeposit(b), left > 0 ? 'main' : 'other') : null,
+    b.check && (b.check.photosOut.length || b.check.photosBack.length) ? button('See the photos', () => openPhotos(b), 'other') : null,
+    b.status === 'Completed' && b.check && b.check.back ? button(b.damageNew ? 'Set the damage charge' : 'Correct the return or charges', () => openFix(b), b.damageNew ? 'main' : 'other') : null,
+    b.send.map(m => waButton(b, m)),
+    leave || b.status === 'On Trip' ? button('Take photos yourself', () => openShoot(b), 'other') : null,
     ['Hold', 'Confirmed', 'On Trip'].includes(b.status) && !b.alone && !(b.status === 'Confirmed' && (needsDriver || over)) ? button(b.driver ? 'Change the driver' : 'Choose a driver', () => openDrivers(b), 'other') : null,
     ['Hold', 'Confirmed'].includes(b.status) && !over ? button('Change the car', () => openSwap(b), 'other') : null,
     ['City', 'Interstate'].includes(b.type) && (b.status === 'On Trip' || b.status === 'Confirmed' && !over) ? button('Add days', () => openExtend(b), 'other') : null,
     b.status === 'Hold' ? button('Hold for 3 more hours', x => act(x, error, 'holdLonger', b.id), 'other') : null,
     el('dl', { className: 'sum' },
-      line('Car', carOf(b.car).name), line('Driver', b.alone ? 'Self-drive' : b.driver ? driverName(b.driver) : 'Not chosen'), line('Trip', tripWords(b)), line('Pick-up', short(dayOf(b.at)) + ', ' + clock(b.at)), line('Return by', short(dayOf(b.by)) + ', ' + clock(b.by)), line('Address', b.address || 'Not given'),
+      line('Car', carOf(b.car).name), line('Driver', b.alone ? 'Self-drive' : b.driver ? driverName(b.driver) + (b.status === 'Confirmed' ? b.accepted ? ', said OK' : ', has not said OK' : '') : 'Not chosen'), line('Trip', tripWords(b)), line('Pick-up', short(dayOf(b.at)) + ', ' + clock(b.at)), line('Return by', short(dayOf(b.by)) + ', ' + clock(b.by)), line('Address', b.address || 'Not given'),
       line('Phone', el('a', { href: 'tel:+' + b.phone, textContent: '+' + b.phone })), line('Came from', b.source + (b.agent ? ', ' + b.agent : '')), line('Booking number', b.id),
-      b.check && b.check.kmOut ? line('Went out', b.check.kmOut.toLocaleString('en-NG') + ' km, fuel ' + b.check.fuelOut.toLowerCase()) : null, b.check && b.check.kmBack ? line('Came back', b.check.kmBack.toLocaleString('en-NG') + ' km, fuel ' + b.check.fuelBack.toLowerCase()) : null, b.check && b.check.damage ? line('Damage', b.check.damage) : null),
+      b.check && b.check.kmOut ? line('Went out', b.check.kmOut.toLocaleString('en-NG') + ' km, fuel ' + b.check.fuelOut.toLowerCase()) : null, b.check && b.check.kmBack ? line('Came back', b.check.kmBack.toLocaleString('en-NG') + ' km, fuel ' + b.check.fuelBack.toLowerCase()) : null, b.check && b.check.back ? line('Customer agreed', (b.check.agreedOut ? 'Yes' : 'No') + ' going out, ' + (b.check.agreedBack ? 'yes' : 'no') + ' coming back') : null, b.check && b.check.damage ? line('Damage', b.check.damage + (b.check.charge ? ', ' + naira(b.check.charge) : '')) : null,
+      b.self ? [line('Guarantor', el('span', {}, b.self.guarantor + ' ', el('a', { href: 'tel:+' + b.self.guarantorPhone, textContent: '+' + b.self.guarantorPhone }))), line('Deposit', naira(b.self.deposit) + (b.self.settled ? ', settled' : b.self.received ? ', received' : ', not received'))] : null),
     el('dl', { className: 'sum' }, line('Hire', naira(b.hire)), line('Fuel', b.fuel ? naira(b.fuel) : b.fuelIncluded ? 'Included' : 'Customer pays'), b.nights ? line('Driver nights', naira(b.nights)) : null, b.extras ? line('Extra charges', naira(b.extras)) : null, line('Total', naira(b.due), 'all'), line('Paid', naira(b.paid)), left > 0 ? line('Left to pay', naira(left), 'all') : null,
       receipts.map((u, i) => line('Receipt ' + (i + 1), el('a', { href: u, target: '_blank', rel: 'noopener', textContent: 'Open picture' })))),
     notes ? words('Notes: ' + notes, 'small', 'margin-top:10px') : null,
     b.status === 'Hold' ? risky('Free this car', 'Yes, let others book it', x => act(x, error, 'freeCar', b.id)) : null,
     b.status === 'Confirmed' ? risky('Cancel this booking', 'Yes, cancel and free the car', x => act(x, error, 'cancelBooking', b.id)) : null);
+}
+const selfLeft = b => !b.self ? [] : [!b.self.licence && 'see their licence', b.self.licence && b.self.licenceEnds < dayOf(b.by) && 'licence ends before the trip does', !b.self.called && 'call the guarantor', b.self.deposit > 0 && !b.self.received && 'receive the deposit'].filter(Boolean);
+function openSelf(b) {
+  const s = b.self, error = errorLine(), [seenLine, seen] = tick('I have seen their driver’s licence and it matches their face', s.licence), ends = el('input', { className: 'field', type: 'date', min: stamp(today() * 1440).slice(0, 10), value: s.licenceEnds ? stamp(s.licenceEnds * 1440).slice(0, 10) : '' }), endsBox = field('Licence ends on', ends), [calledLine, called] = tick('I called ' + s.guarantor + ' and they agree to stand for this customer', s.called), [gotLine, got] = tick('The deposit of ' + naira(s.deposit) + ' is in my bank', s.received), go = el('button', { className: 'main', textContent: 'Save the checks' });
+  const draw = () => { endsBox.hidden = !seen.checked; ends.required = seen.checked; }; draw(); got.disabled = s.received;
+  openSheet('Self-drive checks', words(b.name + ', ' + carOf(b.car).name + '. The car cannot go out until all of these are done.'), el('form', { oninput: draw, onsubmit(e) { e.preventDefault(); act(go, error, 'selfCheck', b.id, { licence: seen.checked, licenceEnds: ends.value ? Date.parse(ends.value) / 864e5 : 0, called: called.checked, received: got.checked }); } }, seenLine, endsBox, calledLine, link('Call ' + s.guarantor, 'tel:+' + s.guarantorPhone), s.deposit ? gotLine : null, words('Do not keep photos of their ID or write down ID numbers. Seeing it is enough here.', 'small', 'margin-top:14px'), error, go), back(b));
+}
+function openDeposit(b) {
+  const s = b.self, error = errorLine(), debt = b.status === 'Completed' ? Math.max(0, owes(b)) : 0, most = Math.min(debt, s.deposit), keep = numberField(most, { max: most }), why = textField({ maxLength: 200 }), whyBox = field('Why you are keeping it', why), tells = words('', 'tell', ''), go = el('button', { className: 'main', textContent: 'Settle the deposit' });
+  const draw = () => { const k = Number(keep.value || 0); whyBox.hidden = !k; why.required = !!k; tells.textContent = 'Send back ' + naira(s.deposit - k) + ' from your bank app.' + (debt - k > 0 ? ' They will still owe ' + naira(debt - k) + '.' : ''); }; draw();
+  openSheet('Settle the deposit', words(b.name + ' paid a deposit of ' + naira(s.deposit) + (debt ? ' and owes ' + naira(debt) + '.' : ' and owes nothing.')), el('form', { oninput: draw, onsubmit(e) { e.preventDefault(); act(go, error, 'settleDeposit', b.id, Number(keep.value || 0), why.value); } }, most ? [field('Keep for what they owe', keep), whyBox] : null, tells, error, go), back(b));
+}
+function openFix(b) {
+  const c = b.check, error = errorLine(), time = timeField(c.back, { max: stamp(now() + 5) }), what = textField({ maxLength: 300, value: c.damage }), charge = numberField(c.charge || ''), other = numberField(c.other || ''), hours = numberField(c.hours || ''), go = el('button', { className: 'main', textContent: 'Save and make the bill' });
+  openSheet('The return', words(b.name + ' was due ' + when(b.by) + '.'), c.photosBack.length ? button('Compare the photos', () => openPhotos(b), 'other') : null, el('form', { onsubmit(e) { e.preventDefault(); act(go, error, 'fixReturn', b.id, { back: minuteIn(time), damageNote: what.value, damageCharge: Number(charge.value || 0), other: Number(other.value || 0), hours: Number(hours.value || 0) }); } },
+    field('When it came back', time, 'Overtime is worked out from this time.'), field('New damage', what, 'Leave empty if there is none.'), el('div', { className: 'pair' }, field('Charge for damage', charge), field('Other charges', other)), b.by - b.at > 1440 ? field('Extra hours on earlier days', hours) : null, error, go), back(b));
+}
+/** Before and after, side by side, so new marks are easy to see. */
+function openPhotos(b) {
+  const spots = [...new Set([...b.check.photosOut, ...b.check.photosBack].map(p => p.spot))], jobs = [];
+  const one = (list, spot, title) => { const p = list.find(x => x.spot === spot), box = el('div', { className: 'pic', textContent: p ? 'Loading…' : 'No photo' }); if (p) jobs.push(async () => { try { const r = await api('tripPhoto', b.id, p.id); box.replaceChildren(el('img', { src: 'data:image/jpeg;base64,' + r.photo, alt: spot + ', ' + title.toLowerCase() })); } catch (e) { box.textContent = e.message; } }); return el('figure', {}, box, el('figcaption', { textContent: title })); };
+  openSheet('Photos of ' + plain(b.car), spots.map(s => el('section', {}, el('h2', { textContent: s, style: 'font-size:17px' }), el('div', { className: 'shots' }, one(b.check.photosOut, s, 'Before'), one(b.check.photosBack, s, 'After')))), back(b));
+  const next = async () => { while (jobs.length && sheet.open) await jobs.shift()(); }; next(); next(); next();
+}
+async function shrink(f) {
+  const url = URL.createObjectURL(f);
+  try { const img = new Image(); img.src = url; await img.decode(); const k = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight)), c = el('canvas', { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) }), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .72).split(',')[1]; } finally { URL.revokeObjectURL(url); }
+}
+function openShoot(b) {
+  const side = b.status === 'On Trip' ? 'back' : 'out', key = side === 'back' ? 'photosBack' : 'photosOut', error = errorLine();
+  openSheet(side === 'back' ? 'Photos coming back' : 'Photos before it leaves', words('They are saved privately in your Google Drive.', 'small'), error, ['Front', 'Rear', 'Left side', 'Right side', 'Dashboard', 'Damage 1', 'Damage 2', 'Damage 3'].map(spot => {
+    const text = el('span', { textContent: spot + (b.check && b.check[key].some(p => p.spot === spot) ? ': saved' : '') });
+    return el('label', { className: 'other take' }, text, el('input', { type: 'file', accept: 'image/*', attrs: { capture: 'environment', 'aria-label': 'Photo: ' + spot }, async onchange() { const f = this.files[0]; if (!f) return; error.textContent = ''; text.textContent = spot + ': sending…'; try { const r = await api('ownerPhoto', b.id, side, spot, await shrink(f)); b.check = b.check || { photosOut: [], photosBack: [], fuelOut: '', damage: '' }; b.check[key] = r.photos; text.textContent = spot + ': saved'; } catch (e) { text.textContent = spot + ': not sent, try again'; error.textContent = e.message; } } }));
+  }), back(b));
 }
 const back = b => button('Back', () => openBooking(b.id), 'other');
 function openPayment(b) {
@@ -302,13 +361,13 @@ function openDrivers(b) {
       other || b.driver === d.id ? null : button('Choose', x => act(x, error, 'chooseDriver', b.id, d.id), 'do')))), back(b));
 }
 function openSwap(b) {
-  const error = errorLine(), cars = data.cars.filter(c => c.active && c.id !== b.car && !clash(c.id, b.at, b.by, b.id));
+  const error = errorLine(), cars = data.cars.filter(c => c.active && c.id !== b.car && (!b.alone || c.alone) && !clash(c.id, b.at, b.by, b.id));
   openSheet('Change the car for ' + b.name, words('The price stays at ' + naira(b.due) + '.' + (cars.length ? '' : ' No other car is free at that time.')), error,
     cars.length ? el('ul', { className: 'rows' }, cars.map(c => el('li', {}, el('div', { className: 'see' }, el('strong', { textContent: c.name }), el('span', { textContent: c.cls + ', ' + c.seats + ' seats' })), button('Choose', x => act(x, error, 'changeCar', b.id, c.id), 'do')))) : null, back(b));
 }
 function openExtend(b) {
   const error = errorLine(), days = numberField(1, { min: 1, max: 30 }), price = numberField(''), tells = words('', 'tell', ''), go = el('button', { className: 'main', textContent: 'Add the days' }), had = Math.max(1, Math.ceil((b.by - b.at) / 1440));
-  const cost = n => { const q = d => quote(carOf(b.car), data.rules, data.places, { type: b.type, place: b.place, start: b.at, days: d, fuel: b.fuelIncluded }).total; return Math.max(0, q(had + n) - q(had)); };
+  const cost = n => { const q = d => quote(carOf(b.car), data.rules, data.places, { type: b.type, place: b.place, start: b.at, days: d, fuel: b.fuelIncluded, alone: b.alone }).total; return Math.max(0, q(had + n) - q(had)); };
   const draw = () => { const n = Math.min(30, Math.max(0, Math.floor(Number(days.value)))), to = b.by + n * 1440, hit = n && clash(b.car, b.at, to, b.id); tells.className = 'tell' + (hit ? ' bad' : ''); price.placeholder = n ? String(cost(n)) : '';
     tells.textContent = !n ? 'Enter how many days to add.' : hit ? carOf(b.car).name + ' has something else in those days: ' + (hit.name || hit.reason) + ', ' + when(hit.at) + '.' : 'Due back ' + when(to) + '. They pay ' + naira(price.value === '' ? cost(n) : Number(price.value)) + ' more.'; };
   days.oninput = price.oninput = draw; draw();
@@ -339,24 +398,24 @@ const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), x =>
 const KINDS = [['City', 'Around Lagos'], ['Airport', 'Airport'], ['Interstate', 'Another city'], ['Event', 'Wedding or event']];
 const nextQuarter = () => Math.ceil(now() / 15) * 15;
 function openAdd(car, at) {
-  const key = newKey(), error = errorLine(), kind = pick(KINDS), place = el('select', { className: 'field' }), placeBox = field('Where to', place), start = timeField(at || 0, { min: stamp(today() * 1440), max: stamp((today() + data.maxAhead) * 1440) }), days = numberField(1, { min: 1, max: data.maxDays }), daysBox = field('Days', days), [fuelLine, fuel] = tick('Add fuel to the price', true);
+  const key = newKey(), error = errorLine(), kind = pick(KINDS), place = el('select', { className: 'field' }), placeBox = field('Where to', place), start = timeField(at || 0, { min: stamp(today() * 1440), max: stamp((today() + data.maxAhead) * 1440) }), days = numberField(1, { min: 1, max: data.maxDays }), daysBox = field('Days', days), [fuelLine, fuel] = tick('Add fuel to the price', true), [aloneLine, alone] = tick('The customer drives (self-drive)'), gName = textField(), gPhone = textField({ type: 'tel' }), aloneBox = el('div', { className: 'pair' }, field('Guarantor name', gName), field('Guarantor phone', gPhone));
   const which = el('select', { className: 'field' }), name = textField({ required: true }), phone = textField({ type: 'tel', required: true, placeholder: '0803 123 4567' }), address = textField({ required: true, maxLength: 200 }), source = plainPick(['WhatsApp', 'Phone', 'Instagram', 'Agent', 'Walk-in']);
   const price = numberField(''), paid = numberField(0), agent = textField(), cut = numberField(0), agentBox = el('div', { className: 'pair', hidden: true }, field('Agent name', agent), field('Their commission', cut)), tells = words('', 'tell', ''), go = el('button', { className: 'main' });
   let chosen = car || (data.cars.find(c => c.active) || {}).id, listed = '';
-  const trip = () => ({ type: kind.value, place: placeBox.hidden ? '' : place.value, start: minuteIn(start), days: daysBox.hidden ? 1 : Math.max(1, Number(days.value) || 1), fuel: kind.value === 'Airport' || fuel.checked });
+  const trip = () => ({ type: kind.value, place: placeBox.hidden ? '' : place.value, start: minuteIn(start), days: daysBox.hidden ? 1 : Math.max(1, Number(days.value) || 1), fuel: kind.value === 'Airport' || fuel.checked, alone: !aloneLine.hidden && alone.checked });
   function draw() {
     if (listed !== kind.value) { listed = kind.value; place.replaceChildren(...data.places.filter(p => p.type === listed).map(p => el('option', { textContent: p.name }))); }
-    placeBox.hidden = !place.length; daysBox.hidden = !['City', 'Interstate'].includes(kind.value); fuelLine.hidden = kind.value === 'Airport'; agentBox.hidden = source.value !== 'Agent';
-    const t = trip(), ready = !!t.start, rows = data.cars.filter(c => c.active).map(c => { const q = quote(c, data.rules, data.places, { ...t, start: t.start || today() * 1440 }); return { c, q, hit: ready && clash(c.id, t.start, q.end) }; });
-    which.replaceChildren(...rows.map(r => el('option', { value: r.c.id, textContent: r.c.name + ': ' + (r.hit ? 'taken' : r.q.priced ? naira(r.q.total) : 'no price') }))); which.value = chosen;
-    const r = rows.find(x => x.c.id === chosen) || rows[0]; if (!r) return;
+    placeBox.hidden = !place.length; daysBox.hidden = !['City', 'Interstate'].includes(kind.value); aloneLine.hidden = !data.selfDrive.on || kind.value !== 'City'; aloneBox.hidden = aloneLine.hidden || !alone.checked; gName.required = gPhone.required = !aloneBox.hidden; fuelLine.hidden = kind.value === 'Airport' || !aloneBox.hidden; agentBox.hidden = source.value !== 'Agent';
+    const t = trip(), ready = !!t.start, rows = data.cars.filter(c => c.active && (!t.alone || c.alone)).map(c => { const q = quote(c, data.rules, data.places, { ...t, start: t.start || today() * 1440 }); return { c, q, hit: ready && clash(c.id, t.start, q.end) }; });
+    which.replaceChildren(...rows.map(r => el('option', { value: r.c.id, textContent: r.c.name + ': ' + (r.hit ? 'taken' : r.q.priced ? naira(r.q.total) : 'no price') }))); if (rows.length && !rows.some(x => x.c.id === chosen)) chosen = rows[0].c.id; which.value = chosen; go.disabled = !rows.length;
+    const r = rows.find(x => x.c.id === chosen); if (!r) { tells.className = 'tell bad'; tells.textContent = 'No car is allowed for self-drive yet. Open a car in Fleet and tick self-drive.'; return; }
     const q = r.q, hire = price.value === '' ? q.hire - q.discount : Number(price.value); price.placeholder = q.priced ? String(q.hire - q.discount) : ''; go.textContent = Number(paid.value) > 0 ? 'Save and confirm' : 'Hold this car';
     tells.className = 'tell' + (!ready ? '' : r.hit ? ' bad' : ' good');
-    tells.textContent = !ready ? 'Choose the pick-up time to see which cars are free.' : r.hit ? r.c.name + ' is taken then: ' + (r.hit.name || r.hit.reason) + ', until ' + when(endOf(r.hit)) + '.' : 'Free. ' + naira(hire + q.fuel + q.nights) + ' in all' + (q.fuel ? ', with fuel ' + naira(q.fuel) : '') + (q.nights ? ', driver nights ' + naira(q.nights) : '') + '. Back by ' + when(q.end) + '.';
+    tells.textContent = !ready ? 'Choose the pick-up time to see which cars are free.' : r.hit ? r.c.name + ' is taken then: ' + (r.hit.name || r.hit.reason) + ', until ' + when(endOf(r.hit)) + '.' : 'Free. ' + naira(hire + q.fuel + q.nights) + ' in all' + (q.fuel ? ', with fuel ' + naira(q.fuel) : '') + (q.nights ? ', driver nights ' + naira(q.nights) : '') + '. Back by ' + when(q.end) + '.' + (t.alone && data.selfDrive.deposit ? ' Plus a deposit of ' + naira(data.selfDrive.deposit) + ', sent back after the trip.' : '');
   }
   which.onchange = () => { chosen = which.value; };
-  const form = el('form', { oninput(e) { if (e.target === which) chosen = which.value; draw(); }, onsubmit(e) { e.preventDefault(); act(go, error, 'addBooking', { key, car: chosen, ...trip(), name: name.value, phone: phone.value, address: address.value, source: source.value, price: price.value === '' ? null : Number(price.value), received: Number(paid.value || 0), agent: agent.value, commission: Number(cut.value || 0) }); } },
-    field('Kind of trip', kind), placeBox, field('Pick-up', start), daysBox, fuelLine, field('Car', which), tells,
+  const form = el('form', { oninput(e) { if (e.target === which) chosen = which.value; draw(); }, onsubmit(e) { e.preventDefault(); act(go, error, 'addBooking', { key, car: chosen, ...trip(), name: name.value, phone: phone.value, address: address.value, source: source.value, price: price.value === '' ? null : Number(price.value), received: Number(paid.value || 0), agent: agent.value, commission: Number(cut.value || 0), guarantor: gName.value, guarantorPhone: gPhone.value }); } },
+    field('Kind of trip', kind), placeBox, field('Pick-up', start), daysBox, aloneLine, aloneBox, fuelLine, field('Car', which), tells,
     field('Customer name', name), field('Customer phone', phone), field('Pick-up address', address), field('Came from', source), agentBox,
     field('Hire price', price, 'Change this only if you agreed another price. Fuel and driver nights are added.'), field('Amount already in your bank', paid, 'Leave 0 to hold the car for ' + data.holdMinutes + ' minutes.'), error, go);
   draw(); openSheet('Add a booking', form);
@@ -386,16 +445,21 @@ function todayPage() {
   const out = B.filter(is('On Trip')), late = out.filter(isLate), due = out.filter(b => !isLate(b) && dayOf(b.by) === T), set = B.filter(b => b.status === 'Confirmed' && b.by > N).sort(byTime), leaving = set.filter(b => dayOf(b.at) <= T), bare = set.filter(b => dayOf(b.at) > T && !b.driver && !b.alone), morrow = set.filter(b => dayOf(b.at) === T + 1 && (b.driver || b.alone));
   const missed = B.filter(b => b.status === 'Confirmed' && b.by <= N), debt = B.filter(b => is('Confirmed', 'On Trip', 'Completed')(b) && b.by > 0 && owes(b) > 0), service = data.cars.filter(c => c.service && c.service !== 'OK');
   const home = data.cars.filter(c => c.active).length - out.length, parts = [out.length + ' out, ' + home + ' in the yard', late.length && late.length + ' late back', claimed.length && plural(claimed.length, 'payment') + ' to check'].filter(Boolean);
-  const goAction = b => !b.driver && !b.alone ? quick('Driver', () => openDrivers(b)) : quick('Send out', () => openOut(b));
+  const goAction = b => !b.driver && !b.alone ? quick('Driver', () => openDrivers(b)) : selfLeft(b).length ? quick('Checks', () => openSelf(b)) : quick('Send out', () => openOut(b));
+  const sends = B.flatMap(b => b.send.filter(m => m.due).map(m => ({ b, m })));
   const sections = [
     list('Check your bank', claimed, b => bookingRow(b, naira(owes(b)), quick('Record', () => openPayment(b))), 'These customers say they have paid.'),
+    list('New damage reported', B.filter(b => b.damageNew), b => bookingRow(b, b.check.damage, quick('Look', () => openFix(b))), 'Compare the photos, then set the charge before you send the bill.'),
     list('Late back', late, b => bookingRow(b, 'was due ' + when(b.by), quick('It is back', () => openBack(b)))),
-    list('Going out today', leaving, b => bookingRow(b, (b.at < N ? 'was due ' : '') + (dayOf(b.at) === T ? clock(b.at) : when(b.at)) + (b.driver ? ', ' + driverName(b.driver) : ', no driver'), goAction(b))),
+    list('Going out today', leaving, b => bookingRow(b, (b.at < N ? 'was due ' : '') + (dayOf(b.at) === T ? clock(b.at) : when(b.at)) + (b.driver ? ', ' + driverName(b.driver) + (b.accepted ? '' : ' has not said OK') : b.alone ? ', self-drive' : ', no driver'), goAction(b))),
     list('Coming back today', due, b => bookingRow(b, clock(b.by), quick('It is back', () => openBack(b)))),
     list('No driver yet', bare, b => bookingRow(b, when(b.at), quick('Driver', () => openDrivers(b)))),
-    list('Tomorrow', morrow, b => bookingRow(b, clock(b.at) + (b.driver ? ', ' + driverName(b.driver) : ''), b.send[0] ? link('Message', b.send[0].url, 'do light') : null)),
+    list('Tomorrow', morrow, b => bookingRow(b, clock(b.at) + (b.driver ? ', ' + driverName(b.driver) : ', self-drive') + (selfLeft(b).length ? ', checks not done' : ''), quick('Open', () => openBooking(b.id)))),
+    list('Messages to send', sends, x => bookingRow(x.b, x.m.label, waButton(x.b, x.m, 'do')), 'WhatsApp opens with the message ready. You press send.'),
+    data.invite ? el('section', {}, el('h2', { textContent: 'Past customers' }), el('ul', { className: 'rows' }, el('li', {}, el('div', { className: 'see' }, el('strong', { textContent: plural(data.invite, 'customer') + ' to invite back' }), el('span', { textContent: 'They agreed to get offers' })), el('a', { className: 'do', href: '#/customers', textContent: 'Open' })))) : null,
     list('Waiting for payment', holds.filter(b => !b.claimed), b => bookingRow(b, naira(owes(b)) + ', until ' + when(lagos(b.until)), quick('Open', () => openBooking(b.id)))),
     list('Still owe you', debt, b => bookingRow(b, naira(owes(b)), quick('Record', () => openPayment(b)))),
+    list('Deposits to settle', B.filter(b => b.self && b.self.received && !b.self.settled && ['Completed', 'Cancelled'].includes(b.status)), b => bookingRow(b, naira(b.self.deposit), quick('Settle', () => openDeposit(b)))),
     list('Refunds to settle', B.filter(b => b.refund), b => bookingRow(b, naira(b.paid) + ' was paid', quick('Open', () => openBooking(b.id)))),
     list('Never went out', missed, b => bookingRow(b, when(b.at), quick('Open', () => openBooking(b.id))), 'These times have passed. Open each one to cancel it.'),
     list('Repairs and service', [...service.map(c => ({ car: c.id, c })), ...data.jobs], j => j.c ? el('li', {}, el('button', { className: 'see', type: 'button', onclick: () => openCar(j.c) }, el('strong', { textContent: plain(j.car) }), el('span', { className: j.c.service === 'SERVICE NOW' ? 'hot' : '', textContent: j.c.service === 'SERVICE NOW' ? 'Service is due now' : 'Service in ' + j.c.toService.toLocaleString('en-NG') + ' km' })), quick('Block', () => openBlock(j.car)))
@@ -438,23 +502,88 @@ function bookingsPage() {
 function fleetPage() {
   return el('div', { className: 'wrap page' }, el('h1', { textContent: 'Fleet' }),
     el('ul', { className: 'rows' }, data.cars.map(c => el('li', {}, el('button', { className: 'see', type: 'button', onclick: () => openCar(c) }, el('strong', { textContent: c.name + (c.active ? '' : ' (paused)') }), el('span', { textContent: c.plate + ', ' + naira(c.daily) + ' a day, ' + c.km.toLocaleString('en-NG') + ' km' })), button('Edit', () => openCar(c), 'do light')))),
-    el('section', {}, el('h2', { textContent: 'Drivers' }), el('ul', { className: 'rows' }, data.drivers.map(d => { const out = data.bookings.find(b => b.status === 'On Trip' && b.driver === d.id); return el('li', {}, el('div', { className: 'see' }, el('strong', { textContent: d.name }), el('span', { textContent: !d.active ? 'Off' : out ? 'Out with ' + out.name : 'Free' }), d.licence && d.licence <= today() + data.paperDays ? el('span', { className: 'hot', textContent: 'Licence ' + (d.licence < today() ? 'ended ' : 'ends ') + tiny(d.licence) }) : null), button(d.active ? 'Set off' : 'Set working', x => act(x, null, 'driverWorking', d.id, !d.active), 'do light')); }))),
+    el('section', {}, el('h2', { textContent: 'Drivers' }), el('ul', { className: 'rows' }, data.drivers.map(d => { const out = data.bookings.find(b => b.status === 'On Trip' && b.driver === d.id); return el('li', {}, el('div', { className: 'see' }, el('strong', { textContent: d.name }), el('span', { textContent: !d.active ? 'Off' : out ? 'Out with ' + out.name : 'Free' }), d.licence && d.licence <= today() + data.paperDays ? el('span', { className: 'hot', textContent: 'Licence ' + (d.licence < today() ? 'ended ' : 'ends ') + tiny(d.licence) }) : null), button('Open', () => openDriver(d), 'do light')); }))),
+    el('section', {}, el('h2', { textContent: 'Self-drive' }), words(data.selfDrive.on ? 'On, for ' + plural(data.cars.filter(c => c.alone).length, 'car') + '. Deposit ' + naira(data.selfDrive.deposit) + '.' : 'Off. Every car goes with a driver.', '', 'margin-top:6px'), button(data.selfDrive.on ? 'Change self-drive' : 'Turn on self-drive', openSwitch, 'other')),
+    el('a', { className: 'other', href: '#/customers', textContent: 'Customers' }),
     link('See the booking website', location.hostname === 'localhost' ? '/' : data.site), button('Lock this page', () => { pin = ''; keepPin(''); lock(); }, 'other'),
     words('Lock it before you lend someone this phone. Bank details, photos, new cars and new drivers are changed in the Google Sheet.', 'small', 'margin-top:12px'));
 }
+function openDriver(d) {
+  const error = errorLine();
+  openSheet(d.name, words(d.active ? 'Working.' + (d.licence ? ' Licence ends ' + tiny(d.licence) + ' ' + say(d.licence, { year: 'numeric' }) + '.' : '') : 'Off. Their link does not open while they are off.'), error, d.link ? link('Send their page on WhatsApp', 'https://wa.me/' + d.phone + '?text=' + encodeURIComponent('Hi ' + d.name + ', this is your page for trips and car checks. Keep it private: ' + d.link), 'main') : null, link('Call ' + d.name, 'tel:+' + d.phone), d.link ? link('See what they see', location.hostname === 'localhost' ? '/drive/' + d.link.slice(d.link.indexOf('#')) : d.link) : null,
+    button(d.active ? 'Set off' : 'Set working', x => act(x, error, 'driverWorking', d.id, !d.active), 'other'), risky('Change their link', 'Yes, stop the old link', x => act(x, error, 'newDriverLink', d.id)), words('Change the link when a driver leaves or loses their phone.', 'small'));
+}
+function openSwitch() {
+  const s = data.selfDrive, error = errorLine(), [onLine, on] = tick('Let customers drive the cars I allow', s.on), deposit = numberField(s.deposit), change = numberField(Math.round(s.change * 100), { min: -50, max: 200 }), box = el('div', { className: 'pair' }, field('Deposit, sent back after', deposit), field('Price change, %', change)), go = el('button', { className: 'main', textContent: 'Save' }), draw = () => { box.hidden = !on.checked; }; draw();
+  openSheet('Self-drive', words('Each customer needs a guarantor and pays a deposit. You see their licence and call the guarantor before the car leaves. Around Lagos only.'), el('form', { oninput: draw, onsubmit(e) { e.preventDefault(); act(go, error, 'selfDrive', { on: on.checked, deposit: Number(deposit.value || 0), percent: Number(change.value || 0) }); } }, onLine, box, words('Ask your insurer first: many policies do not cover a customer driving. Allow a car by opening it in Fleet.', 'tell warn'), error, go));
+}
+
+// ---------- money ----------
+const PERIODS = { 30: 'Last 30 days', month: 'This month', before: 'Last month', 90: 'Last 90 days' };
+function span() {
+  const T = today(), d = new Date(T * 864e5), first = (y, m) => Date.UTC(y, m, 1) / 864e5, y = d.getUTCFullYear(), m = d.getUTCMonth();
+  return period === 'month' ? [first(y, m), T] : period === 'before' ? [first(y, m - 1), first(y, m) - 1] : [T - Number(period), T - 1];
+}
+/** Pages that need more data show a line while it loads, then draw again. */
+function fetching(title, get) {
+  const at = location.hash, error = words('Adding it up…', 'tell'); error.setAttribute('role', 'status');
+  get().then(() => { if (location.hash === at) render(); }, e => { error.textContent = e.message; error.after(button('Try again', render, 'other')); });
+  return el('div', { className: 'wrap page' }, el('h1', { textContent: title }), error);
+}
+function moneyPage() {
+  if (!money) { const asked = period; return fetching('Money', async () => { const m = await api('money', ...span()); if (asked === period) money = m; }); }
+  const m = money, t = m.total, profit = t.income - t.costs, most = Math.max(1, ...m.cars.map(c => Math.max(c.income, c.costs))), days = m.to - m.from + 1, which = pick(Object.entries(PERIODS), period); which.setAttribute('aria-label', 'Which days'); which.onchange = () => { period = which.value; money = null; render(); };
+  const cars = m.cars.filter(c => c.income || c.costs).sort((x, y) => x.income - x.costs - y.income + y.costs), top = k => Object.entries(k).sort((x, y) => y[1] - x[1])[0];
+  const carRow = c => { const p = c.income - c.costs; return el('li', {}, el('button', { className: 'see', type: 'button', onclick: () => openCarMoney(c) }, el('strong', { textContent: plain(c.id) }), el('span', { textContent: plural(c.trips, 'trip') + ', out ' + c.days + ' of ' + days + ' days' }), p < 0 && top(c.kinds) ? el('span', { className: 'hot', textContent: 'Losing money. Biggest cost: ' + top(c.kinds)[0].toLowerCase() }) : null, [['', c.income], [' cost', c.costs]].map(([cls, v]) => { const i = el('i', { className: 'flow' + cls, attrs: { 'aria-hidden': 'true' } }); i.style.width = v / most * 100 + '%'; return i; })), el('span', { className: 'amount' + (p < 0 ? ' hot' : ''), textContent: (p < 0 ? '-' : '') + naira(Math.abs(p)) })); };
+  const ask = (x, title, text) => el('li', {}, el('div', { className: 'see' }, el('strong', { textContent: title }), el('span', { textContent: text }), el('span', { textContent: plain(x.car) + ', ' + tiny(x.day) + (x.driver ? ', ' + driverName(x.driver) : '') })));
+  return el('div', { className: 'wrap page' }, el('h1', { textContent: 'Money' }), el('label', {}, 'Which days', which), words(tiny(m.from) + ' to ' + tiny(m.to) + '. A trip counts on its pick-up day.' + (m.to < today() ? period === 'before' ? '' : ' Today is not in these days yet: choose This month to see it.' : ''), 'small'),
+    el('dl', { className: 'sum' }, line('Trips, after agents', naira(t.income)), line('Costs', naira(t.costs)), line(profit < 0 ? 'Loss' : 'Profit', naira(Math.abs(profit)), 'all')), button('Add a cost', () => openCost(), 'main'),
+    cars.length ? el('section', {}, el('h2', { textContent: 'Profit for each car' }), el('div', { className: 'key small' }, el('span', { textContent: 'Money in' }), el('span', { className: 'cost', textContent: 'Costs' })), el('ul', { className: 'rows' }, cars.map(carRow)), t.shared ? words('Costs for the whole business, ' + naira(t.shared) + ', are not in this list. They are in the total above.', 'small') : null) : words('No trips or costs in these days.', 'tell'),
+    m.leaks.fuel.length + m.leaks.km.length + m.leaks.damage.length + (m.leaks.owed > 0 ? 1 : 0) ? el('section', {}, el('h2', { textContent: 'Worth asking about' }), el('p', { className: 'small', textContent: 'These are questions, not proof. Traffic, waiting with the engine on or a missed entry can also cause them.' }), el('ul', { className: 'rows' },
+      m.leaks.fuel.map(x => ask(x, 'Fuel claim ' + naira(x.claimed), 'The distance needs about ' + naira(x.expected))), m.leaks.km.map(x => ask(x, x.km.toLocaleString('en-NG') + ' km with no booking', 'Driven before this trip started')), m.leaks.damage.map(x => ask(x, 'New damage', x.what + (x.charge ? ', charged ' + naira(x.charge) : ', not charged'))),
+      m.leaks.owed > 0 ? el('li', {}, el('div', { className: 'see' }, el('strong', { textContent: naira(m.leaks.owed) + ' still owed' }), el('span', { textContent: 'On finished trips, from any date' })), el('a', { className: 'do light', href: '#/bookings', textContent: 'See', onclick() { filter = 'owe'; search = ''; } })) : null)) : null,
+    list('Agents to pay', m.agents, a => { const x = { b: a }; return el('li', {}, el('div', { className: 'see' }, el('strong', { textContent: a.agent + ', ' + naira(a.amount) }), el('span', { textContent: 'For ' + a.customer + ', ' + a.id })), button('Paid', b => { if (b.classList.contains('sure')) return act(b, null, 'agentPaid', x.b.id); b.classList.add('sure'); b.textContent = 'Sure?'; }, 'do light')); }),
+    m.deposits ? words('You are also holding ' + naira(m.deposits) + ' in deposits. That is not your income.', 'tell') : null,
+    list('Latest costs', m.expenses.slice(0, 30), costRow), m.expenses.length > 30 ? words('Showing 30 of ' + m.expenses.length + '. Open a car to see all of its costs.', 'small') : null);
+}
+const costRow = e => el('li', {}, el('button', { className: 'see', type: 'button', onclick: () => openExpense(e) }, el('strong', { textContent: e.kind }), el('span', { textContent: (e.car ? plain(e.car) : 'Whole business') + ', ' + tiny(e.day) + (e.by && e.by !== 'Owner' ? ', by ' + e.by : '') })), el('span', { className: 'amount', textContent: naira(e.amount) }));
+function openCarMoney(c) {
+  const p = c.income - c.costs, own = money.expenses.filter(e => e.car === c.id);
+  openSheet(carOf(c.id).name, el('dl', { className: 'sum' }, line(plural(c.trips, 'trip') + ', after agents', naira(c.income)), c.overtime ? line('Overtime inside that', naira(c.overtime)) : null, Object.entries(c.kinds).sort((x, y) => y[1] - x[1]).map(([k, v]) => line(k, '-' + naira(v))), line(p < 0 ? 'Loss' : 'Profit', naira(Math.abs(p)), 'all')), button('Add a cost for this car', () => openCost(c.id)), own.length ? el('ul', { className: 'rows', style: 'margin-top:22px' }, own.map(costRow)) : null);
+}
+function openCost(car) {
+  const key = newKey(), error = errorLine(), which = pick([['', 'The whole business'], ...data.cars.map(c => [c.id, c.name])], car || ''), kind = plainPick(data.kinds), amount = numberField('', { required: true, min: 1 }), T = stamp(today() * 1440).slice(0, 10), day = el('input', { className: 'field', type: 'date', required: true, max: T, value: T }), more = textField({ maxLength: 100 }), go = el('button', { className: 'main', textContent: 'Save the cost' });
+  openSheet('Add a cost', el('form', { onsubmit(e) { e.preventDefault(); act(go, error, 'addExpense', { key, car: which.value, kind: kind.value, amount: Number(amount.value), day: Date.parse(day.value) / 864e5, note: more.value }); } }, field('What for', kind), field('Which car', which), el('div', { className: 'pair' }, field('Amount', amount), field('Date', day)), field('Note', more), error, go));
+}
+function openExpense(e) { const error = errorLine(); openSheet(e.kind + ', ' + naira(e.amount), el('dl', { className: 'sum' }, line('For', e.car ? carOf(e.car).name : 'The whole business'), line('Date', tiny(e.day)), line('Entered by', e.by || 'Not written'), e.booking ? line('Booking', e.booking) : null, e.note ? line('Note', e.note) : null, e.receipt ? line('Receipt', el('a', { href: e.receipt, target: '_blank', rel: 'noopener', textContent: 'Open picture' })) : null), error, risky('Remove this cost', 'Yes, remove it', x => act(x, error, 'removeExpense', e.id))); }
+
+// ---------- customers ----------
+function customersPage() {
+  if (!people) return fetching('Customers', async () => { people = await api('customers'); });
+  const out = el('div'), box = el('input', { className: 'field', type: 'search', value: who, placeholder: 'Name or phone', attrs: { 'aria-label': 'Search customers' }, oninput() { who = box.value; draw(); } }), about = c => (c.trips ? plural(c.trips, 'trip') + ', ' + naira(c.spent) + ', last ' + tiny(c.last) : 'No finished trip yet') + (c.flag === 'OK' ? '' : '. ' + c.flag);
+  const row = (c, action) => el('li', {}, el('button', { className: 'see', type: 'button', onclick: () => openCustomer(c) }, el('strong', { textContent: c.name }), el('span', { className: c.flag === 'DO NOT RENT' ? 'hot' : '', textContent: about(c) })), action);
+  const send = c => { const a = link('Invite', c.url, 'do'); a.onclick = () => { c.invite = false; c.offered = today(); data.invite--; api('offerSent', c.phone).catch(() => note('That invite was not recorded. Check your network.')); setTimeout(() => { if (location.hash === '#/customers') render(); }, 400); }; return a; };
+  function draw() { const w = who.trim().toLowerCase(), d = w.replace(/\D/g, '').replace(/^0/, ''), found = people.filter(c => !w || c.name.toLowerCase().includes(w) || d.length > 3 && c.phone.includes(d)).sort((x, y) => y.spent - x.spent); out.replaceChildren(found.length ? el('ul', { className: 'rows' }, found.slice(0, 100).map(c => row(c))) : words('Nobody matches.', 'tell')); }
+  draw(); const invite = people.filter(c => c.invite).sort((x, y) => y.spent - x.spent);
+  return el('div', { className: 'wrap page' }, el('h1', { textContent: 'Customers' }), invite.length ? list('Invite back', invite, c => row(c, send(c)), 'They agreed to get offers, have no trip coming, and have not been asked lately. If someone replies STOP, open them and untick offers.') : words('Nobody to invite today. Customers appear here some weeks after their last trip, if they agreed to get offers.', 'tell'), el('section', {}, el('h2', { textContent: 'Everyone' }), box, out));
+}
+function openCustomer(c) {
+  const error = errorLine(), [offerLine, offers] = tick('They agreed to get offers', c.offers), flag = pick([['OK', 'Normal'], ['VIP', 'VIP'], ['Careful', 'Careful'], ['DO NOT RENT', 'Do not rent to them']], c.flag), more = textField({ maxLength: 200, value: c.note }), go = el('button', { className: 'main', textContent: 'Save' });
+  openSheet(c.name, el('dl', { className: 'sum' }, line('Phone', el('a', { href: 'tel:+' + c.phone, textContent: '+' + c.phone })), line('Finished trips', String(c.trips)), line('Paid you', naira(c.spent)), c.last ? line('Last trip', tiny(c.last)) : null, c.offered ? line('Last invited', tiny(c.offered)) : null), el('form', { onsubmit(e) { e.preventDefault(); act(go, error, 'saveCustomer', c.phone, { offers: offers.checked, flag: flag.value, note: more.value }); } }, field('How to treat them', flag), field('Note, only you see this', more), offerLine, error, go));
+}
 function openCar(c) {
-  const error = errorLine(), daily = numberField(c.daily), overtime = numberField(c.overtime), event = numberField(c.event), [onLine, on] = tick('Show on the booking website', c.active), go = el('button', { className: 'main', textContent: 'Save' }), v = f => f.value === '' ? null : Number(f.value);
-  openSheet(c.name, words(c.plate + ', ' + c.km.toLocaleString('en-NG') + ' km. ' + (c.service === 'SERVICE NOW' ? 'Service is due now.' : c.service ? 'Next service in ' + c.toService.toLocaleString('en-NG') + ' km.' : '')), el('form', { onsubmit(e) { e.preventDefault(); act(go, error, 'saveCar', c.id, { daily: v(daily), overtime: v(overtime), event: v(event), active: on.checked }); } },
-    field('Price per day', daily), el('div', { className: 'pair' }, field('Overtime per hour', overtime), field('Wedding or event', event)), onLine, words('New prices are for new bookings only. A new overtime price also counts for cars that are out now. Airport and interstate prices are in the Trip Prices tab.', 'small', 'margin-top:12px'), error, go), button('Block this car', () => openBlock(c.id), 'other'));
+  const error = errorLine(), daily = numberField(c.daily), overtime = numberField(c.overtime), event = numberField(c.event), [onLine, on] = tick('Show on the booking website', c.active), [aloneLine, alone] = tick('Customers may drive it themselves (self-drive)', c.alone), go = el('button', { className: 'main', textContent: 'Save' }), v = f => f.value === '' ? null : Number(f.value);
+  openSheet(c.name, words(c.plate + ', ' + c.km.toLocaleString('en-NG') + ' km. ' + (c.service === 'SERVICE NOW' ? 'Service is due now.' : c.service ? 'Next service in ' + c.toService.toLocaleString('en-NG') + ' km.' : '')), el('form', { onsubmit(e) { e.preventDefault(); act(go, error, 'saveCar', c.id, { daily: v(daily), overtime: v(overtime), event: v(event), active: on.checked, alone: alone.checked }); } },
+    field('Price per day', daily), el('div', { className: 'pair' }, field('Overtime per hour', overtime), field('Wedding or event', event)), onLine, data.selfDrive.on || c.alone ? aloneLine : null, words('New prices are for new bookings only. A new overtime price also counts for cars that are out now. Airport and interstate prices are in the Trip Prices tab.', 'small', 'margin-top:12px'), error, go), button('Block this car', () => openBlock(c.id), 'other'));
 }
 
 // ---------- moving around ----------
-const PAGES = { '#/calendar': calendarPage, '#/bookings': bookingsPage, '#/fleet': fleetPage };
+const PAGES = { '#/calendar': calendarPage, '#/bookings': bookingsPage, '#/money': moneyPage, '#/customers': customersPage, '#/fleet': fleetPage };
 function render() {
   if (!data) return;
   const cal = document.querySelector('.cal'), x = cal ? cal.scrollLeft : 0, here = PAGES[location.hash] ? location.hash : '#/';
   $('view').replaceChildren(...[(PAGES[here] || todayPage)()].flat());
-  document.querySelectorAll('#tabs a').forEach(a => a.getAttribute('href') === here ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.querySelectorAll('#tabs a').forEach(a => a.getAttribute('href') === (here === '#/customers' ? '#/fleet' : here) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   if (x && document.querySelector('.cal')) document.querySelector('.cal').scrollLeft = x;
 }
 /** Alert emails link straight to one booking. */

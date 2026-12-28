@@ -139,19 +139,19 @@ const API_URL = location.hostname === 'localhost' ? '/api' : 'https://script.goo
 // QUOTE START (the script has the same lines: change both together)
 /** Times are whole minutes on a Lagos clock counted from 1 January 1970, so there are no time zone surprises. */
 function quote(car, rules, places, t) {
-  const place = places.filter(p => p.type === t.type && p.name === t.place)[0], perPlace = t.type === 'Airport' || t.type === 'Interstate';
+  const place = places.filter(p => p.type === t.type && p.name === t.place)[0], perPlace = t.type === 'Airport' || t.type === 'Interstate', alone = t.alone === true;
   const placePrice = place ? place.prices[car.cls] || 0 : 0, today = Math.floor(t.start / 1440);
   let hire = 0;
   for (let i = 0; i < t.days; i++) {
     const base = i > 0 ? car.daily : perPlace ? placePrice : t.type === 'Event' ? car.event : car.daily;
     const change = t.type === 'Airport' ? 0 : rules.seasons.reduce((sum, s) => sum + (s.from <= today + i && today + i <= s.to ? s.change : 0), 0);
-    hire += Math.round(Number((base * (1 + change)).toFixed(4)));
+    hire += Math.round(Number((base * (1 + change) * (alone ? rules.alone : 1)).toFixed(4)));
   }
   const discount = Math.round(hire * (t.days >= 28 ? rules.month : t.days >= 7 ? rules.long : 0));
   const km = t.type === 'Interstate' ? (place ? place.km : 0) + (t.days - 1) * rules.cityKm : t.days * rules.cityKm;
-  const fuel = t.fuel && t.type !== 'Airport' ? Math.ceil(Number((km / car.kmpl * (car.diesel ? rules.diesel : rules.petrol)).toFixed(2)) / 1000) * 1000 : 0;
+  const fuel = t.fuel && !alone && t.type !== 'Airport' ? Math.ceil(Number((km / car.kmpl * (car.diesel ? rules.diesel : rules.petrol)).toFixed(2)) / 1000) * 1000 : 0;
   const nights = t.type === 'Interstate' ? (t.days - 1) * rules.night : 0;
-  return { priced: (perPlace ? placePrice : t.type === 'Event' ? car.event : car.daily) > 0, hire: hire, discount: discount, fuel: fuel, nights: nights, total: hire - discount + fuel + nights, end: t.start + (t.days - 1) * 1440 + Math.round(rules.hours[t.type] * 60) };
+  return { priced: (perPlace ? placePrice : t.type === 'Event' ? car.event : car.daily) > 0, hire: hire, discount: discount, fuel: fuel, nights: nights, total: hire - discount + fuel + nights, end: t.start + (alone ? t.days * 1440 : (t.days - 1) * 1440 + Math.round(rules.hours[t.type] * 60)) };
 }
 // QUOTE END
 
@@ -178,8 +178,8 @@ const iso = day => new Date(day * 864e5).toISOString().slice(0, 10);
 const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
 
 let site = null, me = store.get('me', {}), mine = store.get('bookings', []);
-let trip = { type: 'City', place: '', direction: 'from', day: 0, time: 540, days: 1, people: 1, fuel: true };
-let form = { address: '', flight: '', offers: false }, sending = { body: '', key: '' }, noteTimer, ticker, shown = {};
+let trip = { type: 'City', place: '', direction: 'from', day: 0, time: 540, days: 1, people: 1, fuel: true, alone: false };
+let form = { address: '', flight: '', guarantor: '', guarantorPhone: '', offers: false }, sending = { body: '', key: '' }, noteTimer, ticker, shown = {};
 
 async function api(action, ...args) {
   let res;
@@ -204,8 +204,10 @@ const find = id => site.cars.find(c => c.id === id);
 // ---------- the trip ----------
 const perPlace = () => trip.type === 'Airport' || trip.type === 'Interstate';
 const manyDays = () => trip.type === 'City' || trip.type === 'Interstate';
+/** Customers can drive only when the owner has turned it on, and only around Lagos. */
+const canDrive = () => trip.type === 'City' && site.deposit !== null && site.cars.some(c => c.alone), alone = () => trip.alone && canDrive();
 const placesFor = type => site.places.filter(p => p.type === type);
-const asked = start => ({ type: trip.type, place: perPlace() ? trip.place : '', start: start === undefined ? trip.day * 1440 + trip.time : start, days: manyDays() ? trip.days : 1, fuel: trip.type === 'Airport' || trip.fuel });
+const asked = start => ({ type: trip.type, place: perPlace() ? trip.place : '', start: start === undefined ? trip.day * 1440 + trip.time : start, days: manyDays() ? trip.days : 1, fuel: !alone() && (trip.type === 'Airport' || trip.fuel), alone: alone() });
 const quoteFor = (c, start) => quote(c, site.rules, site.places, asked(start));
 /** What is still missing before a price can be given, or nothing. */
 function missing() {
@@ -216,6 +218,7 @@ function missing() {
 }
 function taken(c, start, end) {
   if (c.taken.some(t => t[0] < end && t[1] > start)) return 'Booked at that time';
+  if (alone()) return '';
   // The most drivers out at any one moment: trips one after another need only one driver
   const hits = site.driving.filter(t => t[0] < end + site.gap && t[1] > start), most = Math.max(0, ...hits.map(h => Math.max(h[0], start)).map(m => hits.filter(t => t[0] <= m && t[1] > m).length));
   return most >= site.drivers ? 'No driver free at that time' : '';
@@ -223,6 +226,7 @@ function taken(c, start, end) {
 /** Why this car cannot do the chosen trip, or nothing. */
 function problem(c) {
   if (trip.people > c.seats) return 'Has ' + c.seats + ' passenger seats';
+  if (alone() && !c.alone) return 'Goes with a driver only';
   if (perPlace() && !trip.place) return '';
   const q = quoteFor(c, trip.day ? undefined : (today() + 1) * 1440);
   if (!q.priced) return 'Does not do this trip';
@@ -254,12 +258,13 @@ function sign(title, seats, redraw) {
     inside.replaceChildren(...[title,
       choices('kind', 'Kind of trip', Object.entries(KINDS), trip.type, v => { trip.type = v; trip.place = ''; if (!manyDays()) trip.days = 1; draw(v); redraw(); }, 'kinds four'),
       trip.type === 'Airport' ? choices('direction', 'Which way', [['from', 'From the airport'], ['to', 'To the airport']], trip.direction, v => { trip.direction = v; redraw(); }) : null,
+      canDrive() ? choices('alone', 'Who drives', [['no', 'With a driver'], ['yes', 'I will drive']], trip.alone ? 'yes' : 'no', v => { trip.alone = v === 'yes'; draw(v); redraw(); }) : null,
       list.length ? el('fieldset', { className: 'places' }, el('legend', { textContent: trip.type === 'Interstate' ? 'Which city?' : 'Your area' }),
         el('ul', {}, list.map(p => el('li', {}, el('label', { className: 'pick' }, el('input', { type: 'radio', name: 'place', value: p.name, checked: p.name === trip.place, onchange: () => { trip.place = p.name; redraw(); } }), el('span', {}, p.name, el('small', { textContent: Math.round(p.km / 2) + ' km' }))))))) : null,
       el('div', { className: 'asks' }, ask('Pick-up date', date), ask('Pick-up time', select(trip.time, Array.from({ length: 48 }, (_, i) => [i * 30, clock(i * 30)]), set('time', true))),
         manyDays() ? ask('How long', select(trip.days, Array.from({ length: site.maxDays }, (_, i) => [i + 1, plural(i + 1, 'day')]), set('days', true))) : null,
         ask('Passengers', select(trip.people, Array.from({ length: seats }, (_, i) => [i + 1, String(i + 1)]), set('people', true)), !manyDays()),
-        trip.type === 'Airport' ? null : ask('Fuel', select(trip.fuel, [['true', 'Add fuel to the price'], ['false', 'I will buy the fuel']], v => { trip.fuel = v === 'true'; redraw(); }), true))].filter(Boolean));
+        trip.type === 'Airport' || alone() ? null : ask('Fuel', select(trip.fuel, [['true', 'Add fuel to the price'], ['false', 'I will buy the fuel']], v => { trip.fuel = v === 'true'; redraw(); }), true))].filter(Boolean));
     if (focus) inside.querySelector('input[value="' + focus + '"]')?.focus();
   };
   if (trip.people > seats) trip.people = seats;
@@ -287,7 +292,7 @@ function home() {
   const seats = Math.max(1, ...site.cars.map(c => c.seats));
   function draw() {
     const wait = missing(), free = site.cars.filter(c => !problem(c)), priced = !wait || (trip.day === 0 && (!perPlace() || trip.place));
-    tell.textContent = wait || (free.length ? plural(free.length, 'car') + ' free. Every price includes the driver' + (asked().fuel ? ' and fuel.' : '. You buy the fuel.') : 'No car is free for this trip. Try another time or day.');
+    tell.textContent = wait || (free.length ? plural(free.length, 'car') + ' free. ' + (alone() ? 'You drive and buy the fuel. A deposit of ' + naira(site.deposit) + ' is sent back after the trip.' : 'Every price includes the driver' + (asked().fuel ? ' and fuel.' : '. You buy the fuel.')) : 'No car is free for this trip. Try another time or day.');
     const start = trip.day ? undefined : (today() + 1) * 1440;
     list.replaceChildren(...site.cars.map((c, i) => [c, problem(c), i]).sort((a, b) => !!a[1] - !!b[1] || a[2] - b[2]).map(([c, why]) => {
       const back = !why && shown[c.id] === false; shown[c.id] = !why;
@@ -326,7 +331,7 @@ function carPage(id) {
       return book.replaceChildren();
     }
     const q = quoteFor(c), a = asked();
-    sum.replaceChildren(lines({ type: a.type, place: a.place, days: a.days, start: a.start, end: q.end, hire: q.hire, discount: q.discount, fuel: q.fuel, nights: q.nights, total: q.total, fuelIncluded: a.fuel }, 'Total to pay'),
+    sum.replaceChildren(lines({ type: a.type, place: a.place, days: a.days, start: a.start, end: q.end, hire: q.hire, discount: q.discount, fuel: q.fuel, nights: q.nights, total: q.total, fuelIncluded: a.fuel, alone: a.alone }, 'Total to pay', a.alone && site.deposit ? [['Deposit, sent back after the trip', naira(site.deposit)]] : []),
       el('p', { className: 'small', style: 'margin-top:10px', textContent: 'If you keep the car past ' + clock(q.end) + ' by more than ' + plural(site.grace, 'minute') + ', extra time is ' + naira(c.overtime) + ' an hour.' }));
     details(q);
   }
@@ -336,19 +341,21 @@ function carPage(id) {
     const name = text(me, 'name', { autocomplete: 'name', maxLength: 60, required: true }), phone = text(me, 'phone', { type: 'tel', autocomplete: 'tel', required: true, placeholder: '0803 123 4567' });
     const air = trip.type === 'Airport', address = text(form, 'address', { maxLength: 160, required: true, autocomplete: 'street-address' }), flight = text(form, 'flight', { maxLength: 60 });
     const offers = el('input', { type: 'checkbox', checked: form.offers, onchange() { form.offers = this.checked; } });
+    const self = alone(), gName = text(form, 'guarantor', { maxLength: 60, required: true }), gPhone = text(form, 'guarantorPhone', { type: 'tel', required: true, placeholder: '0803 123 4567' }), terms = el('input', { type: 'checkbox', required: true });
     book.replaceChildren(el('form', { onsubmit: send }, el('label', { className: 'f' }, air && trip.direction === 'from' ? 'Address we are taking you to' : 'Pick-up address', address), air ? el('label', { className: 'f' }, 'Flight number, if you have it', flight) : null,
       el('label', { className: 'f' }, 'Your name', name), el('label', { className: 'f' }, 'WhatsApp number', phone),
+      self ? [el('label', { className: 'f' }, 'Guarantor’s name', gName), el('label', { className: 'f' }, 'Guarantor’s phone number', gPhone), el('p', { className: 'small', textContent: 'Someone we can call who agrees to stand for you.' }), el('label', { className: 'tick' }, terms, el('span', { textContent: 'I have a valid driver’s licence and will bring it. I pay for fines, damage and late return. My guarantor agreed that I share their number.' }))] : null,
       el('label', { className: 'tick' }, offers, el('span', { textContent: 'Send me offers on WhatsApp sometimes' })),
       el('p', { className: 'small', style: 'margin-top:14px', textContent: 'We hold the car free for ' + site.holdMinutes + ' minutes while you make the transfer.' }), error, go));
     async function send(e) {
       e.preventDefault(); error.textContent = '';
-      const a = asked(), body = { car: c.id, type: a.type, place: a.place, start: a.start, days: a.days, fuel: a.fuel, people: trip.people, direction: trip.direction, address: address.value, flight: air ? flight.value : '', name: name.value, phone: phone.value, offers: offers.checked, total: q.total };
+      const a = asked(), body = { car: c.id, type: a.type, place: a.place, start: a.start, days: a.days, fuel: a.fuel, people: trip.people, direction: trip.direction, address: address.value, flight: air ? flight.value : '', name: name.value, phone: phone.value, offers: offers.checked, total: q.total, ...(self ? { alone: true, guarantor: gName.value, guarantorPhone: gPhone.value, terms: terms.checked, deposit: site.deposit } : {}) };
       if (sending.body !== JSON.stringify(body)) sending = { body: JSON.stringify(body), key: Date.now() + '-' + Math.random().toString(36).slice(2, 14) + 'xxxxxx' }; // The same tap twice makes one booking
       go.disabled = true; go.textContent = 'Holding your car…';
       try {
         const b = await api('placeBooking', { ...body, key: sending.key });
         me = { name: name.value.trim(), phone: phone.value.trim() }; store.set('me', me); remember(b.id, me.phone);
-        sending = { body: '', key: '' }; trip.day = 0; form.address = form.flight = ''; current = b; loadSite().catch(() => {});
+        sending = { body: '', key: '' }; trip.day = 0; form.address = form.flight = form.guarantor = form.guarantorPhone = ''; current = b; loadSite().catch(() => {});
         location.hash = '#/booking/' + b.id;
       } catch (x) {
         go.disabled = false; go.textContent = 'Hold this car';
@@ -357,7 +364,7 @@ function carPage(id) {
     }
   }
   draw();
-  $('view').replaceChildren(el('div', { className: 'wrap page' }, el('h1', { textContent: c.name, tabIndex: -1 }), el('p', { style: 'margin-top:4px', textContent: kind(c) + ', ' + plural(c.seats, 'passenger') + ', with a driver' }),
+  $('view').replaceChildren(el('div', { className: 'wrap page' }, el('h1', { textContent: c.name, tabIndex: -1 }), el('p', { style: 'margin-top:4px', textContent: kind(c) + ', ' + plural(c.seats, 'passenger') + (alone() && c.alone ? '' : ', with a driver') }),
     el('div', { className: 'two' }, el('div', {}, c.photos.length ? el('div', { className: 'strip' }, c.photos.map(src => el('img', { src, alt: c.name, loading: 'lazy', onerror() { this.remove(); } }))) : [el('div', { className: 'view' }, drawing(c)), el('p', { className: 'small', style: 'margin-top:8px', textContent: 'Drawing only. Photos are coming soon.' })],
       c.about && el('p', { className: 'about', textContent: c.about }), c.video && el('a', { className: 'other', href: c.video, target: '_blank', rel: 'noopener', textContent: 'Watch the video' }), waLink('Ask about this car', 'Hello, I have a question about the ' + c.name + ' (' + c.id + ').')),
       el('div', {}, s, days, sum, book))));
@@ -367,7 +374,7 @@ function lines(b, totalWord, more = []) {
   const line = (t, v, c) => el('div', { className: c || '' }, el('dt', { textContent: t }), el('dd', { textContent: v }));
   return el('dl', { className: 'sum' }, line('Pick-up', when(b.start)), line('Return by', when(b.end)),
     line((b.type === 'City' ? 'Around Lagos' : b.type === 'Event' ? 'Event' : b.type === 'Airport' ? 'Airport trip, ' + b.place : 'Trip to ' + b.place) + (b.days > 1 ? ', ' + plural(b.days, 'day') : ''), naira(b.hire)), b.discount ? line('Long hire discount', '-' + naira(b.discount)) : null,
-    line('Driver', 'Included'), line('Fuel', b.fuel ? naira(b.fuel) : b.fuelIncluded ? 'Included' : 'You buy it'), b.nights ? line('Driver’s nights away', naira(b.nights)) : null, b.extras ? line('Extra charges', naira(b.extras)) : null, line(totalWord, naira(b.total), 'all'), more.map(m => line(...m)));
+    line('Driver', b.alone ? 'You drive' : 'Included'), line('Fuel', b.fuel ? naira(b.fuel) : b.fuelIncluded ? 'Included' : 'You buy it'), b.nights ? line('Driver’s nights away', naira(b.nights)) : null, b.extras ? line('Extra charges', naira(b.extras)) : null, line(totalWord, naira(b.total), 'all'), more.map(m => line(...m)));
 }
 
 // ---------- one booking ----------
@@ -395,7 +402,7 @@ function drawBooking(saved) {
   const b = current, hold = b.status === 'Hold', owes = b.total - b.paid, going = b.status === 'Confirmed' || b.status === 'On Trip', done = b.status === 'Completed';
   const error = el('p', { className: 'err', attrs: { role: 'alert' } });
   const [title, cls, text] = hold ? (b.claimed ? ['We are checking your payment', 'warn', 'Your car stays held while we check our bank. This page updates by itself.'] : ['Your car is on hold', 'warn', '']) :
-    b.status === 'Confirmed' ? ['You are booked', 'good', b.driver ? 'Your payment is confirmed and your driver is ready.' : 'Your payment is confirmed. Your driver’s name and number will show here before pick-up.'] :
+    b.status === 'Confirmed' ? ['You are booked', 'good', b.alone ? 'Your payment is confirmed. Bring your driver’s licence. We check the car together before you leave.' : b.driver ? 'Your payment is confirmed and your driver is ready.' : 'Your payment is confirmed. Your driver’s name and number will show here before pick-up.'] :
     b.status === 'On Trip' ? ['You are on your trip', 'good', 'Please be back by ' + when(b.end) + '. Extra time is charged by the hour.'] : done ? ['Trip completed', 'good', 'Thank you for riding with us.'] :
     b.status === 'Cancelled' ? ['This booking was cancelled', 'bad', 'Message us if you did not expect this.'] : ['This hold has ended', 'bad', b.claimed ? 'We could not confirm your payment for this car. If you have paid, send us your receipt on WhatsApp.' : 'The car is open to other customers again. If you have already paid, tell us below.'];
   async function claim(button, receipt) {
@@ -409,10 +416,11 @@ function drawBooking(saved) {
     claim(file.parentNode, pic);
   } });
   const pay = hold && !b.claimed ? b.total : (going || done) && owes > 0 ? owes : 0;
+  const deposit = b.deposit && b.deposit.amount ? b.deposit : null, depositDue = deposit && !deposit.received && (hold || going);
   $('view').replaceChildren(el('div', { className: 'wrap page narrow' }, el('h1', { textContent: title, tabIndex: -1 }),
     el('p', { className: 'state ' + cls }, hold && !b.claimed ? el('span', { id: 'left', textContent: leftText(b.until) }) : text),
     going ? el('section', { className: 'sign ride', attrs: { 'aria-label': 'Your car and driver' } }, el('div', {}, el('h2', { textContent: b.carName }), el('p', { textContent: when(b.start) }), b.driver ? [el('p', { style: 'margin-top:14px' }, 'Your driver is ' + b.driver.name + '. ', b.driver.phone ? el('a', { href: 'tel:+' + b.driver.phone, textContent: 'Call +' + b.driver.phone }) : ''), b.driver.plate ? el('p', { className: 'plate', textContent: b.driver.plate, attrs: { 'aria-label': 'Plate number ' + b.driver.plate } }) : null] : null)) : null,
-    pay ? el('section', { className: 'bank' }, el('h2', { textContent: (hold ? 'Transfer ' : 'Left to pay: ') + naira(pay) }),
+    pay || depositDue && going ? el('section', { className: 'bank' }, el('h2', { textContent: pay ? (hold ? 'Transfer ' : 'Left to pay: ') + naira(pay) : 'Deposit to pay: ' + naira(deposit.amount) }), depositDue ? el('p', { style: 'margin-top:10px', textContent: (pay ? 'The deposit of ' + naira(deposit.amount) + ' is separate. Pay it now or before pick-up. ' : 'Pay it before pick-up. ') + 'We send it back after the trip, less anything you still owe.' }) : null,
       b.bank ? [el('p', { style: 'margin-top:10px', textContent: b.bank.bank }), el('p', { className: 'no-row' }, el('span', { textContent: b.bank.number }), el('button', { type: 'button', textContent: 'Copy', async onclick() { try { await navigator.clipboard.writeText(b.bank.number); note('Account number copied'); } catch (e) { note('Press and hold the number to copy it'); } } })), el('p', { textContent: b.bank.name }), el('p', { className: 'small', style: 'margin-top:8px', textContent: 'Use ' + b.id + ' as the transfer note.' })]
         : el('p', { style: 'margin-top:10px', textContent: 'We will send you the account details on WhatsApp.' })) : null,
     error,
@@ -420,11 +428,11 @@ function drawBooking(saved) {
     hold && (b.bank || b.claimed) && !b.receipt ? el('label', { className: 'other' }, el('span', { textContent: b.claimed ? 'Add your receipt' : 'I have paid, add my receipt' }), file) : null,
     b.receipt && hold ? el('p', { className: 'small', style: 'margin-top:12px', textContent: 'We have your receipt.' }) : null,
     el('h2', { textContent: going ? 'Trip details' : b.carName, style: 'margin-top:30px' }),
-    lines({ ...b, days: dayCount(b) }, 'Total', [['Address', b.address], ['Booking number', b.id], ...(going || done ? [['Paid', naira(b.paid)]] : [])]),
+    lines({ ...b, days: dayCount(b) }, 'Total', [['Address', b.address], ['Booking number', b.id], ...(going || done ? [['Paid', naira(b.paid)]] : []), ...(deposit ? [['Deposit', naira(deposit.amount) + (deposit.settled ? deposit.sentBack ? ', ' + naira(deposit.sentBack) + ' sent back' : ', used for your bill' : deposit.received ? ', received' : ', not paid yet')]] : [])]),
     waLink('Message us about this booking', 'Hello, I am ' + b.name + '. My booking number is ' + b.id + '.'),
     b.status === 'Expired' ? el('a', { className: 'other', href: '#/car/' + b.car, textContent: 'Choose a time again' }) : null));
 }
-const dayCount = b => b.type === 'City' || b.type === 'Interstate' ? Math.max(1, Math.round((b.end - b.start - site.rules.hours[b.type] * 60) / 1440) + 1) : 1;
+const dayCount = b => b.alone ? Math.max(1, Math.ceil((b.end - b.start) / 1440)) : b.type === 'City' || b.type === 'Interstate' ? Math.max(1, Math.round((b.end - b.start - site.rules.hours[b.type] * 60) / 1440) + 1) : 1;
 /** Makes a photo small enough to send on a slow network. */
 async function shrink(f) {
   const url = URL.createObjectURL(f);

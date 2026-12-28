@@ -216,7 +216,9 @@ function missing() {
 }
 function taken(c, start, end) {
   if (c.taken.some(t => t[0] < end && t[1] > start)) return 'Booked at that time';
-  return site.driving.filter(t => t[0] < end && t[1] > start).length >= site.drivers ? 'No driver free at that time' : '';
+  // The most drivers out at any one moment: trips one after another need only one driver
+  const hits = site.driving.filter(t => t[0] < end + site.gap && t[1] > start), most = Math.max(0, ...hits.map(h => Math.max(h[0], start)).map(m => hits.filter(t => t[0] <= m && t[1] > m).length));
+  return most >= site.drivers ? 'No driver free at that time' : '';
 }
 /** Why this car cannot do the chosen trip, or nothing. */
 function problem(c) {

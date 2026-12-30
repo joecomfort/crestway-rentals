@@ -105,6 +105,7 @@ dialog::backdrop{background:rgba(22,48,42,.62)}
 .shots .pic{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:4/3;background:var(--pale);border-radius:6px;overflow:hidden;font-size:14px;color:var(--soft);text-align:center;padding:4px}
 .shots img{display:block;width:100%;height:100%;object-fit:contain}
 .shots .pic:has(img){padding:0}
+.shots .do{justify-content:center;width:100%;margin-top:6px}
 .take{position:relative}.take input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer;font-size:0}.take:focus-within{outline:3px solid var(--ink);outline-offset:2px}
 #note{position:fixed;left:16px;right:16px;bottom:76px;max-width:460px;margin:auto;background:var(--ink);color:#fff;border-radius:8px;padding:15px 18px 12px;z-index:9}
 @media (max-width:380px){#tabs a{font-size:14px}}
@@ -506,7 +507,7 @@ function fleetPage() {
     el('section', {}, el('h2', { textContent: 'Self-drive' }), words(data.selfDrive.on ? 'On, for ' + plural(data.cars.filter(c => c.alone).length, 'car') + '. Deposit ' + naira(data.selfDrive.deposit) + '.' : 'Off. Every car goes with a driver.', '', 'margin-top:6px'), button(data.selfDrive.on ? 'Change self-drive' : 'Turn on self-drive', openSwitch, 'other')),
     el('a', { className: 'other', href: '#/customers', textContent: 'Customers' }),
     link('See the booking website', location.hostname === 'localhost' ? '/' : data.site), button('Lock this page', () => { pin = ''; keepPin(''); lock(); }, 'other'),
-    words('Lock it before you lend someone this phone. Bank details, photos, new cars and new drivers are changed in the Google Sheet.', 'small', 'margin-top:12px'));
+    words('Lock it before you lend someone this phone. Bank details, new cars and new drivers are changed in the Google Sheet.', 'small', 'margin-top:12px'));
 }
 function openDriver(d) {
   const error = errorLine();
@@ -574,8 +575,48 @@ function openCustomer(c) {
 function openCar(c) {
   const error = errorLine(), daily = numberField(c.daily), overtime = numberField(c.overtime), event = numberField(c.event), [onLine, on] = tick('Show on the booking website', c.active), [aloneLine, alone] = tick('Customers may drive it themselves (self-drive)', c.alone), go = el('button', { className: 'main', textContent: 'Save' }), v = f => f.value === '' ? null : Number(f.value);
   openSheet(c.name, words(c.plate + ', ' + c.km.toLocaleString('en-NG') + ' km. ' + (c.service === 'SERVICE NOW' ? 'Service is due now.' : c.service ? 'Next service in ' + c.toService.toLocaleString('en-NG') + ' km.' : '')), el('form', { onsubmit(e) { e.preventDefault(); act(go, error, 'saveCar', c.id, { daily: v(daily), overtime: v(overtime), event: v(event), active: on.checked, alone: alone.checked }); } },
-    field('Price per day', daily), el('div', { className: 'pair' }, field('Overtime per hour', overtime), field('Wedding or event', event)), onLine, data.selfDrive.on || c.alone ? aloneLine : null, words('New prices are for new bookings only. A new overtime price also counts for cars that are out now. Airport and interstate prices are in the Trip Prices tab.', 'small', 'margin-top:12px'), error, go), button('Block this car', () => openBlock(c.id), 'other'));
+    field('Price per day', daily), el('div', { className: 'pair' }, field('Overtime per hour', overtime), field('Wedding or event', event)), onLine, data.selfDrive.on || c.alone ? aloneLine : null, words('New prices are for new bookings only. A new overtime price also counts for cars that are out now. Airport and interstate prices are in the Trip Prices tab.', 'small', 'margin-top:12px'), error, go), button(c.photos.length ? 'Photos (' + c.photos.length + ')' : 'Add photos of this car', () => openCarPhotos(c.id), 'other'), button('Block this car', () => openBlock(c.id), 'other'));
 }
+/** Photos customers see. Several can be chosen at once, and they are sent one by one. */
+let sendingPhotos = false, drawPhotos = () => {};
+function openCarPhotos(id) {
+  const error = errorLine(), status = words('', 'small', 'margin-top:10px'), grid = el('div', { className: 'shots' }), MOST = 10, car = () => data.cars.find(c => c.id === id);
+  status.setAttribute('role', 'status');
+  const input = el('input', { type: 'file', accept: 'image/*', multiple: true, attrs: { 'aria-label': 'Choose photos of this car' }, onchange() { const files = [...this.files]; this.value = ''; if (files.length) send(files); } }), label = el('span'), take2 = el('label', { className: 'main take' }, label, input);
+  const lock = on => { sendingPhotos = on; drawPhotos(); }; // The sheet open now may be another car's
+  function draw() {
+    const list = car().photos, full = list.length >= MOST;
+    input.disabled = sendingPhotos || full; label.textContent = sendingPhotos ? 'Please wait…' : full ? 'You have ' + MOST + ' photos, the most a car can have' : 'Take or choose photos';
+    grid.replaceChildren(...list.map((u, i) => {
+      const pic = el('img', { src: /^https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]+$/.test(u) ? u + '=w480' : u, alt: 'Photo ' + (i + 1), onerror() { this.replaceWith('This photo does not open. Remove it.'); } }), change = (what, said) => async () => {
+        if (sendingPhotos) return;
+        error.textContent = ''; status.textContent = 'Saving…'; lock(true);
+        try { car().photos = (await api('carPhoto', id, u, what)).photos; status.textContent = said; }
+        catch (e) { error.textContent = e.message; status.textContent = ''; if (e.refresh) await load().catch(() => {}); }
+        lock(false);
+      };
+      const first = i ? button('Make main', change('first', 'Main photo changed.'), 'do light') : null, off = button('Remove', change('remove', 'Removed from the website. It is still in your Drive.'), 'do light');
+      [first, off].forEach(b => { if (b) { b.disabled = sendingPhotos; b.setAttribute('aria-label', b.textContent + ', photo ' + (i + 1)); } });
+      return el('figure', {}, el('div', { className: 'pic' }, pic), el('figcaption', { textContent: i ? 'Photo ' + (i + 1) : 'Main photo' }), first, off);
+    }));
+  }
+  async function send(files) {
+    const room = MOST - car().photos.length, going = files.slice(0, room), failed = [];
+    error.textContent = ''; lock(true);
+    for (const [i, f] of going.entries()) {
+      status.textContent = 'Sending photo ' + (i + 1) + ' of ' + going.length + '…';
+      let pic; try { pic = await shrink(f); } catch (e) { failed.push('Picture ' + (i + 1) + ' of the ' + going.length + ' you chose could not be opened.'); continue; }
+      try { car().photos = (await api('addCarPhoto', id, pic)).photos; draw(); } catch (e) { failed.push('Picture ' + (i + 1) + ' of the ' + going.length + ' you chose was not saved: ' + e.message); }
+    }
+    const done = going.length - failed.length;
+    status.textContent = done ? plural(done, 'photo') + ' saved. Customers can see ' + (done === 1 ? 'it' : 'them') + ' now.' : '';
+    error.textContent = failed.concat(files.length > room ? ['Only ' + room + ' more could be added.'] : []).join(' ');
+    lock(false);
+  }
+  openSheet('Photos of ' + car().name, words('Customers see these on the booking website, so anyone can view them. Hold the phone sideways, and cover the number plate if you do not want it seen.', 'small'), take2, status, error, grid, button('Back', () => openCar(car()), 'other'));
+  drawPhotos = draw; draw();
+}
+addEventListener('beforeunload', e => { if (sendingPhotos) e.preventDefault(); });
 
 // ---------- moving around ----------
 const PAGES = { '#/calendar': calendarPage, '#/bookings': bookingsPage, '#/money': moneyPage, '#/customers': customersPage, '#/fleet': fleetPage };

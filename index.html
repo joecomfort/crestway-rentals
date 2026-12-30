@@ -67,7 +67,8 @@ button{cursor:pointer}
 .cars .cost small{font-weight:400;font-size:15px}
 .cars li{border-bottom:7px solid #55605C}
 .cars svg{display:block;width:132px;height:auto;margin-bottom:-1px}
-.cars .no svg{opacity:.38}
+.cars img{display:block;width:132px;aspect-ratio:3/2;object-fit:cover;border-radius:8px 8px 0 0;background:var(--pale)}
+.cars .no svg,.cars .no img{opacity:.38}
 .cars .no .why{color:var(--bad);font-weight:600;margin-top:4px}
 .cars a:hover h3{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}
 
@@ -116,8 +117,8 @@ summary{padding:15px 0;font-weight:600;cursor:pointer}
 details p{padding-bottom:16px;max-width:65ch}
 footer{background:var(--pale);padding:22px 0 84px}
 #note{position:fixed;left:16px;right:16px;bottom:16px;max-width:460px;margin:auto;background:var(--ink);color:#fff;border-radius:8px;padding:14px 18px;z-index:9}
-@media (max-width:350px){.asks{grid-template-columns:minmax(0,1fr)}.cars a{grid-template-columns:104px 1fr}.cars svg{width:104px}}
-@media (min-width:600px){.kinds.four{grid-template-columns:repeat(4,1fr)}.cars a{grid-template-columns:190px 1fr;gap:0 28px}.cars svg{width:190px}.sign>div{padding:26px 24px 24px}}
+@media (max-width:350px){.asks{grid-template-columns:minmax(0,1fr)}.cars a{grid-template-columns:104px 1fr}.cars svg,.cars img{width:104px}}
+@media (min-width:600px){.kinds.four{grid-template-columns:repeat(4,1fr)}.cars a{grid-template-columns:190px 1fr;gap:0 28px}.cars svg,.cars img{width:190px}.sign>div{padding:26px 24px 24px}}
 @media (min-width:940px){.home{grid-template-columns:minmax(0,470px) minmax(0,1fr);gap:48px;align-items:start}.kinds.four{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr 1fr;gap:48px;align-items:start}.days{margin-left:0;margin-right:0;padding-left:4px}}
 @media (prefers-reduced-motion:no-preference){.cars li.back svg{animation:arrive .5s ease-out}}
 @keyframes arrive{from{transform:translateX(-46px)}to{transform:none}}
@@ -286,6 +287,26 @@ function drawing(c) {
   return svg;
 }
 
+/** Google makes a smaller copy, so the list loads fast on a phone. */
+const small = u => /^https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]+$/.test(u) ? u + '=w480' : u;
+const big = u => /^https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]+$/.test(u) ? u + '=w1280' : u;
+const faces = {};
+/** The main photo, or the drawing when there is none or it does not load. Kept, so changing the time does not load it again. */
+function face(c) {
+  const src = c.photos[0];
+  if (!src || faces[src] === 'bad') return drawing(c);
+  return faces[src] || (faces[src] = el('img', { src: small(src), alt: 'Photo of ' + c.name, onerror() { faces[src] = 'bad'; this.replaceWith(drawing(c)); } }));
+}
+function gallery(c) {
+  const plain = () => [el('div', { className: 'view' }, drawing(c)), el('p', { className: 'small', style: 'margin-top:8px', textContent: 'Drawing only. Photos are coming soon.' })];
+  if (!c.photos.length) return plain();
+  const box = el('div'), more = el('p', { className: 'small', style: 'margin-top:8px' }), strip = el('div', { className: 'strip', tabIndex: 0, attrs: { role: 'group', 'aria-label': 'Photos of ' + c.name } });
+  const count = () => { const n = strip.children.length; more.textContent = n > 1 ? 'Swipe to see ' + (n === 2 ? 'both' : 'all ' + n) + ' photos.' : ''; if (!n) box.replaceChildren(...plain()); };
+  strip.append(...c.photos.map((u, i) => el('img', { src: big(u), alt: c.name + ', photo ' + (i + 1), loading: i ? 'lazy' : 'eager', onerror() { this.remove(); count(); } })));
+  box.append(strip, more); count();
+  return box;
+}
+
 // ---------- home ----------
 function home() {
   const tell = el('p', { className: 'tell', attrs: { role: 'status' } }), list = el('ul', { className: 'cars' });
@@ -297,7 +318,7 @@ function home() {
     list.replaceChildren(...site.cars.map((c, i) => [c, problem(c), i]).sort((a, b) => !!a[1] - !!b[1] || a[2] - b[2]).map(([c, why]) => {
       const back = !why && shown[c.id] === false; shown[c.id] = !why;
       const cost = why ? el('p', { className: 'why', textContent: why }) : priced && !wait ? el('p', { className: 'cost', textContent: naira(quoteFor(c, start).total) }) : el('p', { className: 'cost' }, el('small', { textContent: 'From ' }), naira(c.daily), el('small', { textContent: ' a day, fuel extra' }));
-      return el('li', { className: why ? 'no' : back ? 'back' : '' }, el('a', { href: '#/car/' + c.id }, drawing(c), el('div', { className: 'words' }, el('h3', { textContent: c.name }), el('p', { className: 'small', textContent: kind(c) + ', ' + plural(c.seats, 'passenger') }), cost)));
+      return el('li', { className: why ? 'no' : back ? 'back' : '' }, el('a', { href: '#/car/' + c.id }, face(c), el('div', { className: 'words' }, el('h3', { textContent: c.name }), el('p', { className: 'small', textContent: kind(c) + ', ' + plural(c.seats, 'passenger') }), cost)));
     }));
   }
   const s = sign(el('h1', { textContent: 'Where are we driving you?' }), seats, draw);
@@ -365,7 +386,7 @@ function carPage(id) {
   }
   draw();
   $('view').replaceChildren(el('div', { className: 'wrap page' }, el('h1', { textContent: c.name, tabIndex: -1 }), el('p', { style: 'margin-top:4px', textContent: kind(c) + ', ' + plural(c.seats, 'passenger') + (alone() && c.alone ? '' : ', with a driver') }),
-    el('div', { className: 'two' }, el('div', {}, c.photos.length ? el('div', { className: 'strip' }, c.photos.map(src => el('img', { src, alt: c.name, loading: 'lazy', onerror() { this.remove(); } }))) : [el('div', { className: 'view' }, drawing(c)), el('p', { className: 'small', style: 'margin-top:8px', textContent: 'Drawing only. Photos are coming soon.' })],
+    el('div', { className: 'two' }, el('div', {}, gallery(c),
       c.about && el('p', { className: 'about', textContent: c.about }), c.video && el('a', { className: 'other', href: c.video, target: '_blank', rel: 'noopener', textContent: 'Watch the video' }), waLink('Ask about this car', 'Hello, I have a question about the ' + c.name + ' (' + c.id + ').')),
       el('div', {}, s, days, sum, book))));
 }
